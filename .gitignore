@@ -13,3 +13,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Bỏ qua thư mục .idea và file route.js
+.idea/
+route.js

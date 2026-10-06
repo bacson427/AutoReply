@@ -1,0 +1,88 @@
+package com.example.autoreply
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+object UpdateChecker {
+    private const val TAG = "AutoReplyUpdate"
+    private const val CHANNEL = "update_channel"
+    private const val NOTIF_ID = 9999
+    private const val VERSION_URL = "https://autoreply-server.vercel.app/api/version"
+    private const val PREFS = "autoreply_update"
+    private const val KEY_LAST_TAG = "last_tag"
+    private const val KEY_LAST_CHECK = "last_check"
+    private const val INTERVAL = 2 * 60 * 60 * 1000L // 2 tiếng
+
+    fun check(context: Context) {
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val now = System.currentTimeMillis()
+                if (now - prefs.getLong(KEY_LAST_CHECK, 0L) < INTERVAL) return@launch
+
+                val client = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
+                val req = Request.Builder().url(VERSION_URL).build()
+                client.newCall(req).execute().use { res ->
+                    if (!res.isSuccessful) return@launch
+                    val json = JSONObject(res.body?.string() ?: "{}")
+                    val latestTag = json.optString("version")
+                    val url = json.optString("url")
+                    val notes = json.optString("changelog", "")
+                    if (latestTag.isEmpty() || url.isEmpty()) return@launch
+
+                    val savedTag = prefs.getString(KEY_LAST_TAG, "") ?: ""
+                    // Lần đầu cài: lưu tag hiện tại, không báo
+                    if (savedTag.isEmpty()) {
+                        prefs.edit().putString(KEY_LAST_TAG, latestTag).apply()
+                    } else if (savedTag != latestTag) {
+                        // Có tag mới → báo
+                        showNotif(context, latestTag, notes, url)
+                        // Báo xong nhớ cập nhật lại tag để không báo spam
+                        prefs.edit().putString(KEY_LAST_TAG, latestTag).apply()
+                    }
+                    prefs.edit().putLong(KEY_LAST_CHECK, now).apply()
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "check lỗi: ${e.message}")
+            }
+        }
+    }
+
+    private fun showNotif(ctx: Context, tag: String, notes: String, url: String) {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Cập nhật app", NotificationManager.IMPORTANCE_HIGH)
+            )
+        }
+        val open = PendingIntent.getActivity(
+            ctx, 0,
+            Intent(Intent.ACTION_VIEW, Uri.parse(url)),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notif = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle("Có bản AutoReply mới")
+            .setContentText("Tag: $tag - Bấm để tải")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(notes))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build()
+        nm.notify(NOTIF_ID, notif)
+    }
+}

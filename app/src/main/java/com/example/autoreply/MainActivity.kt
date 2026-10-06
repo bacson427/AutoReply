@@ -266,20 +266,26 @@ class MainActivity : Activity() {
         
         switchAI.setOnCheckedChangeListener { _, isChecked -> 
             prefs.edit().putBoolean("ai_on", isChecked).apply()
-            if (!isChecked && !switchManualBusy.isChecked) {
-                switchMaster.isChecked = false
-            } else if (isChecked && !switchMaster.isChecked) {
+            if (isChecked) {
                 switchMaster.isChecked = true
+                switchManualBusy.isChecked = false // AI bật thì CHATBOT tắt
+            } else if (!switchManualBusy.isChecked) {
+                switchMaster.isChecked = false
             }
         }
         
         switchManualBusy.setOnCheckedChangeListener { _, isChecked -> 
-            prefs.edit().putBoolean("manual_busy_on", isChecked).apply() 
+            prefs.edit().putBoolean("manual_busy_on", isChecked).apply()
+            if (isChecked) {
+                // Lưu thời điểm bật làm ID để gửi thông báo lại (Session mới)
+                prefs.edit().putLong("manual_busy_time", System.currentTimeMillis()).apply()
+            }
             rangesContainer.alpha = if (isChecked) 0.3f else 1.0f
-            if (!isChecked && !switchAI.isChecked) {
-                switchMaster.isChecked = false
-            } else if (isChecked && !switchMaster.isChecked) {
+            if (isChecked) {
                 switchMaster.isChecked = true
+                switchAI.isChecked = false // CHATBOT bật thì AI tắt
+            } else if (!switchAI.isChecked) {
+                switchMaster.isChecked = false
             }
         }
 

@@ -67,12 +67,41 @@ class ReplyService : NotificationListenerService() {
                 var executed = false
                 var actionText = ""
                 when (text) {
-                    "BAT_ALL" -> { prefs.edit().putBoolean("master_on", true).apply(); executed = true; actionText = "BẬT CÔNG TẮC TỔNG" }
-                    "TAT_ALL" -> { prefs.edit().putBoolean("master_on", false).apply(); executed = true; actionText = "TẮT CÔNG TẮC TỔNG" }
-                    "BAT_AI" -> { prefs.edit().putBoolean("ai_on", true).apply(); executed = true; actionText = "BẬT AI" }
-                    "TAT_AI" -> { prefs.edit().putBoolean("ai_on", false).apply(); executed = true; actionText = "TẮT AI" }
-                    "BAT_CHATBOT" -> { prefs.edit().putBoolean("manual_busy_on", true).apply(); executed = true; actionText = "BẬT CHATBOT" }
-                    "TAT_CHATBOT" -> { prefs.edit().putBoolean("manual_busy_on", false).apply(); executed = true; actionText = "TẮT CHATBOT" }
+                    "BAT_ALL" -> {
+                        prefs.edit().putBoolean("master_on", true)
+                             .putBoolean("ai_on", true)
+                             .putBoolean("manual_busy_on", false).apply()
+                        executed = true; actionText = "BẬT TẤT CẢ" 
+                    }
+                    "TAT_ALL" -> {
+                        prefs.edit().putBoolean("master_on", false)
+                             .putBoolean("ai_on", false)
+                             .putBoolean("manual_busy_on", false).apply()
+                        executed = true; actionText = "TẮT TẤT CẢ" 
+                    }
+                    "BAT_AI" -> {
+                        prefs.edit().putBoolean("master_on", true)
+                             .putBoolean("ai_on", true)
+                             .putBoolean("manual_busy_on", false).apply()
+                        executed = true; actionText = "BẬT AI" 
+                    }
+                    "TAT_AI" -> {
+                        prefs.edit().putBoolean("ai_on", false).apply()
+                        if (!prefs.getBoolean("manual_busy_on", false)) prefs.edit().putBoolean("master_on", false).apply()
+                        executed = true; actionText = "TẮT AI" 
+                    }
+                    "BAT_CHATBOT" -> {
+                        prefs.edit().putBoolean("master_on", true)
+                             .putBoolean("manual_busy_on", true)
+                             .putLong("manual_busy_time", System.currentTimeMillis())
+                             .putBoolean("ai_on", false).apply()
+                        executed = true; actionText = "BẬT CHATBOT" 
+                    }
+                    "TAT_CHATBOT" -> {
+                        prefs.edit().putBoolean("manual_busy_on", false).apply()
+                        if (!prefs.getBoolean("ai_on", true)) prefs.edit().putBoolean("master_on", false).apply()
+                        executed = true; actionText = "TẮT CHATBOT" 
+                    }
                 }
                 if (executed) {
                     AppLog.add(this@ReplyService, "🛠️ [LỆNH TỪ XA]: Đã thực thi $text")
@@ -98,7 +127,8 @@ class ReplyService : NotificationListenerService() {
 
         val isAiEnabled = prefs.getBoolean("ai_on", true)
         val isManualBusy = prefs.getBoolean("manual_busy_on", false)
-        val customBusyMessage = prefs.getString("busy_msg", "") ?: ""
+        val defaultBusyMsg = "Xin lỗi, tôi đang bận có gì liên hệ lại sau!\nBạn có thể liên hệ với tôi theo:\n- Nguyễn Bắc Sơn\n- Phone: +84 34 743 2736\n- Gmail: bacson20062007@gmail.com\n- Website: nguyenbacson.io.vn\n\n(Đây là Bot tự động trả lời)"
+        val customBusyMessage = prefs.getString("busy_msg", defaultBusyMsg) ?: defaultBusyMsg
         val defaultRanges = "[{\"sh\":0,\"sm\":0,\"eh\":6,\"em\":35},{\"sh\":7,\"sm\":0,\"eh\":11,\"em\":0},{\"sh\":13,\"sm\":0,\"eh\":17,\"em\":30}]"
         val rangesJson = prefs.getString("busy_ranges", defaultRanges) ?: defaultRanges
 
@@ -131,7 +161,8 @@ class ReplyService : NotificationListenerService() {
 
         var sessionCode = -1
         if (isManualBusy) {
-            sessionCode = 99
+            // Dùng thời điểm bật nút làm sessionCode để reset mỗi lần bật lại
+            sessionCode = (prefs.getLong("manual_busy_time", 99L) % 1000000).toInt()
         } else {
             try {
                 val arr = JSONArray(rangesJson)
@@ -147,7 +178,8 @@ class ReplyService : NotificationListenerService() {
 
         synchronized(AntiSpamState.lock) {
             val now = System.currentTimeMillis()
-            val key = sbn.key
+            // Dùng tên người gửi làm key chống spam thay vì sbn.key vì sbn.key của Discord có thể thay đổi
+            val key = title 
             val msgHash = "${title}_${text}".hashCode().toLong()
             val lastMsgHash = AntiSpamState.lastMsgHashMap[key] ?: 0L
             val lastTime = AntiSpamState.lastReplyAt[key] ?: 0L
@@ -167,8 +199,6 @@ class ReplyService : NotificationListenerService() {
         AppLog.add(this@ReplyService, "📩 [$title]: $text")
 
         scope.launch {
-            delay(2000) // Nghỉ 2 giây để tránh request liên tiếp từ hệ thống Discord/Messenger
-
             if (sessionCode == -1) {
                 if (isAiEnabled) {
                     val reply = fetchReply(title, text)
@@ -184,9 +214,11 @@ class ReplyService : NotificationListenerService() {
                 return@launch
             }
 
-            sendReply(action, customBusyMessage)
-            AppLog.add(this@ReplyService, "🤖 [Đã báo bận cho $title]")
-            sendLogToServer("BÁO_BẬN", title, text, customBusyMessage)
+            if (customBusyMessage.isNotBlank()) {
+                sendReply(action, customBusyMessage)
+                AppLog.add(this@ReplyService, "🤖 [Đã báo bận cho $title]")
+                sendLogToServer("BÁO_BẬN", title, text, customBusyMessage)
+            }
         }
     }
 

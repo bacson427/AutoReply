@@ -8,6 +8,15 @@ android {
         version = release(37)
     }
 
+    signingConfigs {
+        create("debug_keystore") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     defaultConfig {
         applicationId = "com.example.autoreply"
         minSdk = 29
@@ -25,6 +34,7 @@ android {
     buildTypes {
         release {
             buildConfigField("String", "BOT_SECRET", "\"nguyenbacson04022007\"")
+            signingConfig = signingConfigs.getByName("debug_keystore")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
@@ -32,6 +42,7 @@ android {
         }
         debug {
             buildConfigField("String", "BOT_SECRET", "\"nguyenbacson04022007\"")
+            signingConfig = signingConfigs.getByName("debug_keystore")
         }
     }
     compileOptions {

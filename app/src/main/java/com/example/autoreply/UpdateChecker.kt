@@ -5,10 +5,12 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -45,8 +47,8 @@ object UpdateChecker {
                     if (latestTag.isEmpty() || url.isEmpty()) return@launch
 
                     val savedTag = prefs.getString(KEY_LAST_TAG, "") ?: ""
-                    // Lần đầu cài: lưu tag hiện tại, không báo
                     if (savedTag.isEmpty()) {
+                        // Lần đầu cài: lưu tag hiện tại, không báo
                         prefs.edit().putString(KEY_LAST_TAG, latestTag).apply()
                     } else if (savedTag != latestTag) {
                         // Có tag mới → báo
@@ -83,6 +85,14 @@ object UpdateChecker {
             .setAutoCancel(true)
             .setContentIntent(open)
             .build()
-        nm.notify(NOTIF_ID, notif)
+            
+        // Kiểm tra quyền POST_NOTIFICATIONS trên Android 13+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                nm.notify(NOTIF_ID, notif)
+            }
+        } else {
+            nm.notify(NOTIF_ID, notif)
+        }
     }
 }

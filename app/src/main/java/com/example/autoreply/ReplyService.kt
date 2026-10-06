@@ -75,7 +75,7 @@ class ReplyService : NotificationListenerService() {
                     "TAT_CHATBOT" -> { prefs.edit().putBoolean("manual_busy_on", false).apply(); executed = true; actionText = "TẮT CHATBOT" }
                 }
                 if (executed) {
-                    AppLog.add("🛠️ [LỆNH TỪ XA]: Đã thực thi $text")
+                    AppLog.add(this@ReplyService, "🛠️ [LỆNH TỪ XA]: Đã thực thi $text")
                     // Lấy trạng thái hiện tại của cả 3 công tắc để báo cáo
                     val masterStatus = if (prefs.getBoolean("master_on", true)) "BẬT" else "TẮT"
                     val aiStatus = if (prefs.getBoolean("ai_on", true)) "BẬT" else "TẮT"
@@ -164,7 +164,7 @@ class ReplyService : NotificationListenerService() {
             AntiSpamState.lastMsgHashMap[key] = msgHash
         }
 
-        AppLog.add("📩 [$title]: $text")
+        AppLog.add(this@ReplyService, "📩 [$title]: $text")
 
         scope.launch {
             delay(2000) // Nghỉ 2 giây để tránh request liên tiếp từ hệ thống Discord/Messenger
@@ -174,18 +174,18 @@ class ReplyService : NotificationListenerService() {
                     val reply = fetchReply(title, text)
                     if (reply != null) {
                         sendReply(action, reply)
-                        AppLog.add("🤖 [AI trả lời]: $reply")
+                        AppLog.add(this@ReplyService, "🤖 [AI trả lời]: $reply")
                         sendLogToServer("BOT_AI", title, text, reply)
                     }
                 } else {
-                    AppLog.add("⚙️ [Bỏ qua]: Đang giờ rảnh và đã tắt AI.")
+                    AppLog.add(this@ReplyService, "⚙️ [Bỏ qua]: Đang giờ rảnh và đã tắt AI.")
                     sendLogToServer("BỎ_QUA", title, text)
                 }
                 return@launch
             }
 
             sendReply(action, customBusyMessage)
-            AppLog.add("🤖 [Đã báo bận cho $title]")
+            AppLog.add(this@ReplyService, "🤖 [Đã báo bận cho $title]")
             sendLogToServer("BÁO_BẬN", title, text, customBusyMessage)
         }
     }

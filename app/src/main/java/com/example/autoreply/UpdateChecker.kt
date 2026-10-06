@@ -73,7 +73,7 @@ object UpdateChecker {
         }
         val open = PendingIntent.getActivity(
             ctx, 0,
-            Intent(Intent.ACTION_VIEW, Uri.parse(url)),
+            Intent(ctx, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notif = NotificationCompat.Builder(ctx, CHANNEL)

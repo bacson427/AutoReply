@@ -34,6 +34,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import androidx.core.content.FileProvider
+import android.os.Build
 
 object AppLog {
     private val _logs = MutableSharedFlow<String>(replay = 100)
@@ -449,13 +452,13 @@ class MainActivity : Activity() {
                             // Hiện nút Update trên Header
                             btnUpdateHeader.visibility = View.VISIBLE
                             btnUpdateHeader.setOnClickListener {
-                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+                                downloadAndInstallApk(link)
                             }
                             if (!silent) {
                                 AlertDialog.Builder(this@MainActivity)
                                     .setTitle("🚀 Có bản mới: $remoteTag")
                                     .setMessage(notes)
-                                    .setPositiveButton("TẢI VỀ NGAY") { _, _ -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
+                                    .setPositiveButton("CÀI ĐẶT NGAY") { _, _ -> downloadAndInstallApk(link) }
                                     .setNegativeButton("ĐỂ SAU", null)
                                     .show()
                             }
@@ -631,6 +634,58 @@ class MainActivity : Activity() {
                     .show()
             }
         }
+    }
+
+    private fun downloadAndInstallApk(url: String) {
+        Toast.makeText(this, "Đang tải bản cập nhật, vui lòng đợi...", Toast.LENGTH_LONG).show()
+        scope.launch(Dispatchers.IO) {
+            try {
+                val client = OkHttpClient()
+                val request = Request.Builder().url(url).build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) throw Exception("Lỗi tải APK")
+                    val apkFile = File(cacheDir, "autoreply_update.apk")
+                    response.body?.byteStream()?.use { input ->
+                        apkFile.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                    withContext(Dispatchers.Main) {
+                        installApk(apkFile)
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@MainActivity, "Lỗi khi tải: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun installApk(apkFile: File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (!packageManager.canRequestPackageInstalls()) {
+                val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                    data = Uri.parse("package:$packageName")
+                }
+                startActivity(intent)
+                Toast.makeText(this, "Vui lòng BẬT QUYỀN Cài đặt ứng dụng và bấm CẬP NHẬT lại!", Toast.LENGTH_LONG).show()
+                return
+            }
+        }
+
+        val apkUri = FileProvider.getUriForFile(
+            this,
+            "$packageName.fileprovider",
+            apkFile
+        )
+
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(apkUri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
     }
 
     override fun onDestroy() {

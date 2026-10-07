@@ -1,7 +1,0 @@
-#include <LiquidCrystal.h>
-LiquidCrystal lcd(12, 11, 5, 4, 3, 2);
-const int buttonUp = 8;    const int buttonDown = 7;  int N = 612; 
-void setup() { lcd.begin(16, 2); pinMode(buttonUp, INPUT_PULLUP);pinMode(buttonDown,INPUT_PULLUP);lcd.setCursor(0, 0); lcd.print("S1:UP");lcd.setCursor(25,0); lcd.print("S4:DOWN"); }
-void loop() { int stateUp = digitalRead(buttonUp); int stateDown = digitalRead(buttonDown); if (stateUp == LOW) {  N++;   delay(200);  }
-  if (stateDown == LOW) {  N--;   delay(200);    }
-  lcd.setCursor(13, 1); lcd.print("   ");   lcd.setCursor(13, 1); lcd.print(N); } 

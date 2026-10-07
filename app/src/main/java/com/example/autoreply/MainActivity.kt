@@ -143,7 +143,8 @@ class MainActivity : Activity() {
         val updatePrefs = getSharedPreferences("autoreply_update", Context.MODE_PRIVATE)
         var displayVersion = updatePrefs.getString("last_tag", "") ?: ""
         if (displayVersion.isEmpty()) {
-            try { displayVersion = "v" + packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) {}
+            displayVersion = try { "v" + packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "v1.2" }
+            updatePrefs.edit().putString("last_tag", displayVersion).apply()
         }
 
         tvVersionHeader = TextView(this).apply {
@@ -455,22 +456,28 @@ class MainActivity : Activity() {
                     
                     withContext(Dispatchers.Main) {
                         if (remoteTag.isNotEmpty() && link.isNotEmpty() && remoteTag != savedTag) {
-                            // Hiện nút Update trên Header
-                            btnUpdateHeader.visibility = View.VISIBLE
-                            btnUpdateHeader.setOnClickListener {
+                            // Hàm thực hiện Cập Nhật: Lưu tag mới vào prefs + Ẩn nút + Tải APK
+                            val doUpdate = {
+                                updatePrefs.edit().putString("last_tag", remoteTag).apply()
+                                tvVersionHeader.text = remoteTag
+                                btnUpdateHeader.visibility = View.GONE
                                 downloadAndInstallApk(link)
                             }
+
+                            btnUpdateHeader.visibility = View.VISIBLE
+                            btnUpdateHeader.setOnClickListener { doUpdate() }
+
                             if (!silent) {
                                 AlertDialog.Builder(this@MainActivity)
                                     .setTitle("🚀 Có bản mới: $remoteTag")
                                     .setMessage(notes)
-                                    .setPositiveButton("CÀI ĐẶT NGAY") { _, _ -> downloadAndInstallApk(link) }
+                                    .setPositiveButton("CÀI ĐẶT NGAY") { _, _ -> doUpdate() }
                                     .setNegativeButton("ĐỂ SAU", null)
                                     .show()
                             }
                         } else {
                             btnUpdateHeader.visibility = View.GONE
-                            if (!silent) Toast.makeText(this@MainActivity, "Đã là bản mới nhất!", Toast.LENGTH_SHORT).show()
+                            if (!silent) Toast.makeText(this@MainActivity, "Đã là bản mới nhất ($savedTag)!", Toast.LENGTH_SHORT).show()
                         }
                     }
                 }

@@ -332,6 +332,28 @@ class MainActivity : Activity() {
         cardMsg.addView(editBusyMsg)
         tab2Layout.addView(cardMsg)
 
+        // Tính cách AI
+        val cardPrompt = createCard()
+        cardPrompt.addView(TextView(this).apply {
+            text = "🧠 Tính cách AI (Prompt):"
+            setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true
+            setPadding(40, 40, 40, 10)
+        })
+
+        val defaultPrompt = "Bạn là Sơn, sinh viên 19 tuổi, đang nhắn tin với bạn bè thân thiết. " +
+            "Trả lời bằng tiếng Việt, cực kỳ ngắn gọn (1 câu), tự nhiên, thân mật. " +
+            "Xưng \"t\" hoặc \"tui\", gọi bạn là \"m\" hoặc \"ông/bà\". " +
+            "KHÔNG dùng các câu xã giao kiểu trợ lý ảo. Không xưng là AI. Không dùng markdown."
+
+        val editPrompt = EditText(this).apply {
+            setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
+            setText(prefs.getString("ai_prompt", defaultPrompt))
+            setPadding(40, 20, 40, 40); minLines = 4
+            background = null
+        }
+        cardPrompt.addView(editPrompt)
+        tab2Layout.addView(cardPrompt)
+
         // Nút Lưu
         tab2Layout.addView(Button(this).apply {
             text = "LƯU CẤU HÌNH"
@@ -342,12 +364,17 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 140).apply { setMargins(0, 20, 0, 40) }
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity).setTitle("Xác nhận").setMessage("Lưu toàn bộ thay đổi?").setPositiveButton("LƯU") { _, _ ->
-                    prefs.edit().putString("busy_msg", editBusyMsg.text.toString()).apply()
+                    prefs.edit()
+                        .putString("busy_msg", editBusyMsg.text.toString())
+                        .putString("ai_prompt", editPrompt.text.toString())
+                        .apply()
                     saveRanges()
                     editBusyMsg.clearFocus()
+                    editPrompt.clearFocus()
                     val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
                     imm.hideSoftInputFromWindow(editBusyMsg.windowToken, 0)
-                    Toast.makeText(this@MainActivity, "Đã lưu!", Toast.LENGTH_SHORT).show()
+                    imm.hideSoftInputFromWindow(editPrompt.windowToken, 0)
+                    Toast.makeText(this@MainActivity, "Đã lưu toàn bộ cấu hình!", Toast.LENGTH_SHORT).show()
                 }.setNegativeButton("HỦY", null).show()
             }
         })

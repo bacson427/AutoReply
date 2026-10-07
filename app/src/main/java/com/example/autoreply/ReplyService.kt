@@ -240,7 +240,15 @@ class ReplyService : NotificationListenerService() {
 
     private fun fetchReply(sender: String, text: String): String? {
         return try {
-            val json = JSONObject().put("sender", sender).put("text", text).toString()
+            val prefs = getSharedPreferences("AutoReplyPrefs", Context.MODE_PRIVATE)
+            val customPrompt = prefs.getString("ai_prompt", "") ?: ""
+
+            val json = JSONObject()
+                .put("sender", sender)
+                .put("text", text)
+                .put("prompt", customPrompt)
+                .toString()
+
             val req = Request.Builder().url(Config.SERVER_URL).addHeader("x-bot-secret", BuildConfig.BOT_SECRET)
                 .post(json.toRequestBody("application/json".toMediaType())).build()
             client.newCall(req).execute().use { res ->

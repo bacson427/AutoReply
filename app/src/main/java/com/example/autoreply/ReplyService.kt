@@ -11,7 +11,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -25,7 +24,7 @@ import java.util.concurrent.TimeUnit
 
 object Config {
     const val SERVER_URL = "https://autoreply-server.vercel.app/api/reply"
-    const val LOG_URL = "https://autoreply-server.vercel.app/api/logs" // Endpoint log hợp nhất
+    const val LOG_URL = "https://autoreply-server.vercel.app/api/logs"
     const val COOLDOWN_MS = 2_000L
 }
 
@@ -56,66 +55,78 @@ class ReplyService : NotificationListenerService() {
         val action = n.actions?.firstOrNull { it.remoteInputs?.isNotEmpty() == true }
 
         // --- 1. LỆNH ĐIỀU KHIỂN TỪ XA (Remote Control) ---
-        // Chạy trước cả công tắc Master để bạn có thể BẬT lại Bot ngay cả khi App đang tắt
-        val isRemoteCommand = text == "TAT_ALL" || text == "BAT_ALL" || 
-                              text == "TAT_AI" || text == "BAT_AI" || 
-                              text == "TAT_CHATBOT" || text == "BAT_CHATBOT"
+        val upperText = text.trim().uppercase()
+        val isRemoteCommand = upperText == "KIEM_TRA" || upperText == "TAT_ALL" || upperText == "BAT_ALL" || 
+                              upperText == "TAT_AI" || upperText == "BAT_AI" || 
+                              upperText == "TAT_CHATBOT" || upperText == "BAT_CHATBOT" ||
+                              text.startsWith("CHATBOT:", ignoreCase = true) ||
+                              text.startsWith("AI:", ignoreCase = true) ||
+                              text.startsWith("PROMPT_AI:", ignoreCase = true)
                               
         if (isRemoteCommand) {
-            // Chỉ nhận lệnh nếu người gửi là tài khoản clone của bạn (Có chữ Sơn)
             if (title.contains("Sơn", ignoreCase = true) || title.contains("Son", ignoreCase = true)) {
-                var executed = false
-                var actionText = ""
-                when (text) {
-                    "BAT_ALL" -> {
-                        prefs.edit().putBoolean("master_on", true)
-                             .putBoolean("ai_on", true)
-                             .putBoolean("manual_busy_on", false).apply()
-                        executed = true; actionText = "BẬT TẤT CẢ" 
+                var replyMessage = ""
+                val defaultBusyMsg = "Xin lỗi, tôi đang bận có gì liên hệ lại sau!\nBạn có thể liên hệ với tôi theo:\n- Nguyễn Bắc Sơn\n- Phone: +84 34 743 2736\n- Gmail: bacson20062007@gmail.com\n- Website: nguyenbacson.io.vn\n\n(Đây là Bot tự động trả lời)"
+                val defaultPrompt = "Bạn là Sơn, sinh viên 19 tuổi, đang nhắn tin với bạn bè thân thiết. Trả lời bằng tiếng Việt, cực kỳ ngắn gọn (1 câu), tự nhiên, thân mật. Xưng \"t\" hoặc \"tui\", gọi bạn là \"m\" hoặc \"ông/bà\". KHÔNG dùng các câu xã giao kiểu trợ lý ảo. Không xưng là AI. Không dùng markdown."
+
+                when {
+                    upperText == "KIEM_TRA" -> {
+                        val mSt = if (prefs.getBoolean("master_on", true)) "BẬT" else "TẮT"
+                        val aSt = if (prefs.getBoolean("ai_on", true)) "BẬT" else "TẮT"
+                        val cSt = if (prefs.getBoolean("manual_busy_on", false)) "BẬT" else "TẮT"
+                        val curMsg = prefs.getString("busy_msg", defaultBusyMsg)
+                        val curPrompt = prefs.getString("ai_prompt", defaultPrompt)
+                        
+                        replyMessage = "📊 HỆ THỐNG AUTO REPLY\n[ALL: $mSt] | [AI: $aSt] | [CHATBOT: $cSt]\n\n📝 CHATBOT:\n$curMsg\n\n🧠 AI:\n$curPrompt"
                     }
-                    "TAT_ALL" -> {
-                        prefs.edit().putBoolean("master_on", false)
-                             .putBoolean("ai_on", false)
-                             .putBoolean("manual_busy_on", false).apply()
-                        executed = true; actionText = "TẮT TẤT CẢ" 
+                    text.startsWith("CHATBOT:", ignoreCase = true) -> {
+                        val newMsg = text.substringAfter(":").trim()
+                        if (newMsg.isNotEmpty()) {
+                            prefs.edit().putString("busy_msg", newMsg).apply()
+                            replyMessage = "✅ Đã đổi nội dung CHATBOT thành:\n$newMsg"
+                        }
                     }
-                    "BAT_AI" -> {
-                        prefs.edit().putBoolean("master_on", true)
-                             .putBoolean("ai_on", true)
-                             .putBoolean("manual_busy_on", false).apply()
-                        executed = true; actionText = "BẬT AI" 
+                    text.startsWith("AI:", ignoreCase = true) || text.startsWith("PROMPT_AI:", ignoreCase = true) -> {
+                        val newPrompt = text.substringAfter(":").trim()
+                        if (newPrompt.isNotEmpty()) {
+                            prefs.edit().putString("ai_prompt", newPrompt).apply()
+                            replyMessage = "✅ Đã đổi Prompt AI thành:\n$newPrompt"
+                        }
                     }
-                    "TAT_AI" -> {
+                    upperText == "BAT_ALL" -> {
+                        prefs.edit().putBoolean("master_on", true).putBoolean("ai_on", true).putBoolean("manual_busy_on", false).apply()
+                        replyMessage = "✅ Đã BẬT ALL\n[ALL: BẬT] | [AI: BẬT] | [CHATBOT: TẮT]" 
+                    }
+                    upperText == "TAT_ALL" -> {
+                        prefs.edit().putBoolean("master_on", false).putBoolean("ai_on", false).putBoolean("manual_busy_on", false).apply()
+                        replyMessage = "✅ Đã TẮT ALL\n[ALL: TẮT] | [AI: TẮT] | [CHATBOT: TẮT]" 
+                    }
+                    upperText == "BAT_AI" -> {
+                        prefs.edit().putBoolean("master_on", true).putBoolean("ai_on", true).putBoolean("manual_busy_on", false).apply()
+                        replyMessage = "✅ Đã BẬT AI\n[ALL: BẬT] | [AI: BẬT] | [CHATBOT: TẮT]" 
+                    }
+                    upperText == "TAT_AI" -> {
                         prefs.edit().putBoolean("ai_on", false).apply()
-                        if (!prefs.getBoolean("manual_busy_on", false)) prefs.edit().putBoolean("master_on", false).apply()
-                        executed = true; actionText = "TẮT AI" 
+                        val mSt = if (prefs.getBoolean("master_on", true)) "BẬT" else "TẮT"
+                        val cSt = if (prefs.getBoolean("manual_busy_on", false)) "BẬT" else "TẮT"
+                        replyMessage = "✅ Đã TẮT AI\n[ALL: $mSt] | [AI: TẮT] | [CHATBOT: $cSt]" 
                     }
-                    "BAT_CHATBOT" -> {
-                        prefs.edit().putBoolean("master_on", true)
-                             .putBoolean("manual_busy_on", true)
-                             .putLong("manual_busy_time", System.currentTimeMillis())
-                             .putBoolean("ai_on", false).apply()
-                        executed = true; actionText = "BẬT CHATBOT" 
+                    upperText == "BAT_CHATBOT" -> {
+                        prefs.edit().putBoolean("master_on", true).putBoolean("manual_busy_on", true).putLong("manual_busy_time", System.currentTimeMillis()).putBoolean("ai_on", false).apply()
+                        replyMessage = "✅ Đã BẬT CHATBOT\n[ALL: BẬT] | [AI: TẮT] | [CHATBOT: BẬT]" 
                     }
-                    "TAT_CHATBOT" -> {
+                    upperText == "TAT_CHATBOT" -> {
                         prefs.edit().putBoolean("manual_busy_on", false).apply()
-                        if (!prefs.getBoolean("ai_on", true)) prefs.edit().putBoolean("master_on", false).apply()
-                        executed = true; actionText = "TẮT CHATBOT" 
+                        val mSt = if (prefs.getBoolean("master_on", true)) "BẬT" else "TẮT"
+                        val aSt = if (prefs.getBoolean("ai_on", true)) "BẬT" else "TẮT"
+                        replyMessage = "✅ Đã TẮT CHATBOT\n[ALL: $mSt] | [AI: $aSt] | [CHATBOT: TẮT]" 
                     }
                 }
-                if (executed) {
-                    AppLog.add(this@ReplyService, "🛠️ [LỆNH TỪ XA]: Đã thực thi $text")
-                    // Lấy trạng thái hiện tại của cả 3 công tắc để báo cáo
-                    val masterStatus = if (prefs.getBoolean("master_on", true)) "BẬT" else "TẮT"
-                    val aiStatus = if (prefs.getBoolean("ai_on", true)) "BẬT" else "TẮT"
-                    val manualBusyStatus = if (prefs.getBoolean("manual_busy_on", false)) "BẬT" else "TẮT"
-                    
-                    val replyMessage = "✅ Đã $actionText\n[ALL: $masterStatus] | [AI: $aiStatus] | [CHATBOT: $manualBusyStatus]"
-                    
-                    if (action != null) {
-                        sendReply(action, replyMessage)
-                    }
-                    return // Dừng xử lý các bước dưới
+
+                if (replyMessage.isNotEmpty()) {
+                    AppLog.add(this@ReplyService, "🛠️ [LỆNH TỪ XA]: $text")
+                    if (action != null) sendReply(action, replyMessage)
+                    return
                 }
             }
         }
@@ -133,7 +144,7 @@ class ReplyService : NotificationListenerService() {
         val rangesJson = prefs.getString("busy_ranges", defaultRanges) ?: defaultRanges
 
         // Chặn vòng lặp spam của lệnh
-        if (text.contains("AI Nguyễn Bắc Sơn", ignoreCase = true) || text.contains("Bot tự động trả lời", ignoreCase = true) || text.contains("✅ Đã", ignoreCase = true) || text.contains("[ALL:", ignoreCase = true)) return
+        if (text.contains("Bot tự động trả lời", ignoreCase = true) || text.contains("✅ Đã", ignoreCase = true) || text.contains("[ALL:", ignoreCase = true) || text.contains("📊 HỆ THỐNG", ignoreCase = true)) return
         
         // Nếu là tin mình gửi, lưu vào history nhưng không gọi Auto Reply
         val ownText = when {
@@ -161,7 +172,6 @@ class ReplyService : NotificationListenerService() {
 
         var sessionCode = -1
         if (isManualBusy) {
-            // Dùng thời điểm bật nút làm sessionCode để reset mỗi lần bật lại
             sessionCode = (prefs.getLong("manual_busy_time", 99L) % 1000000).toInt()
         } else {
             try {
@@ -178,7 +188,6 @@ class ReplyService : NotificationListenerService() {
 
         synchronized(AntiSpamState.lock) {
             val now = System.currentTimeMillis()
-            // Dùng tên người gửi làm key chống spam thay vì sbn.key vì sbn.key của Discord có thể thay đổi
             val key = title 
             val msgHash = "${title}_${text}".hashCode().toLong()
             val lastMsgHash = AntiSpamState.lastMsgHashMap[key] ?: 0L
@@ -222,7 +231,6 @@ class ReplyService : NotificationListenerService() {
         }
     }
 
-    // Hàm hợp nhất đẩy log lên Server
     private fun sendLogToServer(type: String, sender: String, message: String, reply: String = "") {
         try {
             val jsonStr = JSONObject()

@@ -125,7 +125,7 @@ class MainActivity : Activity() {
         val logoView = ImageView(this).apply {
             setImageResource(R.mipmap.logo)
             layoutParams = LinearLayout.LayoutParams(120, 120).apply { setMargins(0, 0, 30, 0) }
-            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://nguyenbacson.io.vn"))) }
+            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://your-website.com"))) }
         }
         
         val titleContainer = LinearLayout(this).apply {
@@ -134,7 +134,7 @@ class MainActivity : Activity() {
         }
         
         val titleView = TextView(this).apply {
-            text = "AUTO REPLY NGUYỄN BẮC SƠN"
+            text = "AUTO REPLY APP"
             textSize = 15f
             setTextColor(Color.parseColor("#4CAF50"))
             paint.isFakeBoldText = true
@@ -325,7 +325,7 @@ class MainActivity : Activity() {
         renderTimeRanges()
 
         // Nội dung bận
-        val defaultBusyMsg = "Xin lỗi, tôi đang bận có gì liên hệ lại sau!\nBạn có thể liên hệ với tôi theo:\n- Nguyễn Bắc Sơn\n- Phone: +84 34 743 2736\n- Gmail: bacson20062007@gmail.com\n- Website: nguyenbacson.io.vn\n\n(Đây là Bot tự động trả lời)"
+        val defaultBusyMsg = "Xin lỗi, tôi đang bận có gì liên hệ lại sau!\nBạn có thể liên hệ với tôi theo:\n- YOUR NAME\n- Phone: YOUR PHONE\n- Email: YOUR EMAIL\n- Website: YOUR WEBSITE\n\n(Đây là Bot tự động trả lời)"
         val cardMsg = createCard()
         cardMsg.addView(TextView(this).apply { text = "📝 Nội dung báo bận:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 40, 40, 10) })
         editBusyMsg = EditText(this).apply { setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY); setText(prefs.getString("busy_msg", defaultBusyMsg)); setPadding(40, 20, 40, 40); minLines = 3; background = null }
@@ -340,7 +340,7 @@ class MainActivity : Activity() {
             setPadding(40, 40, 40, 10)
         })
 
-        val defaultPrompt = "Bạn là Sơn, sinh viên 19 tuổi, đang nhắn tin với bạn bè thân thiết. " +
+        val defaultPrompt = "Bạn là AI, sinh viên 19 tuổi, đang nhắn tin với bạn bè thân thiết. " +
             "Trả lời bằng tiếng Việt, cực kỳ ngắn gọn (1 câu), tự nhiên, thân mật. " +
             "Xưng \"t\" hoặc \"tui\", gọi bạn là \"m\" hoặc \"ông/bà\". " +
             "KHÔNG dùng các câu xã giao kiểu trợ lý ảo. Không xưng là AI. Không dùng markdown."

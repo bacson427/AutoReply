@@ -33,7 +33,7 @@ android {
 
     buildTypes {
         release {
-            buildConfigField("String", "BOT_SECRET", "\"nguyenbacson04022007\"")
+            buildConfigField("String", "BOT_SECRET", "\"YOUR_BOT_SECRET_HERE\"")
             signingConfig = signingConfigs.getByName("debug_keystore")
             optimization {
                 enable = true
@@ -41,7 +41,7 @@ android {
             }
         }
         debug {
-            buildConfigField("String", "BOT_SECRET", "\"nguyenbacson04022007\"")
+            buildConfigField("String", "BOT_SECRET", "\"YOUR_BOT_SECRET_HERE\"")
             signingConfig = signingConfigs.getByName("debug_keystore")
         }
     }

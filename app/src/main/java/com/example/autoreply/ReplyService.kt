@@ -61,7 +61,10 @@ class ReplyService : NotificationListenerService() {
                               upperText == "TAT_CHATBOT" || upperText == "BAT_CHATBOT" ||
                               text.startsWith("CHATBOT:", ignoreCase = true) ||
                               text.startsWith("AI:", ignoreCase = true) ||
-                              text.startsWith("PROMPT_AI:", ignoreCase = true)
+                              text.startsWith("PROMPT_AI:", ignoreCase = true) ||
+                              text.startsWith("YES_NAME:", ignoreCase = true) || text.startsWith("YES NAME:", ignoreCase = true) ||
+                              text.startsWith("NO_NAME:", ignoreCase = true) || text.startsWith("NO NAME:", ignoreCase = true) ||
+                              text.startsWith("TEN:", ignoreCase = true)
                               
         if (isRemoteCommand) {
             if (title.contains("Sơn", ignoreCase = true) || title.contains("Son", ignoreCase = true)) {
@@ -76,8 +79,20 @@ class ReplyService : NotificationListenerService() {
                         val cSt = if (prefs.getBoolean("manual_busy_on", false)) "BẬT" else "TẮT"
                         val curMsg = prefs.getString("busy_msg", defaultBusyMsg)
                         val curPrompt = prefs.getString("ai_prompt", defaultPrompt)
+                        val curYes = prefs.getString("yes_name", "")?.ifEmpty { "Tất cả" } ?: "Tất cả"
+                        val curNo = prefs.getString("no_name", "")?.ifEmpty { "Không có" } ?: "Không có"
                         
-                        replyMessage = "📊 HỆ THỐNG AUTO REPLY\n[ALL: $mSt] | [AI: $aSt] | [CHATBOT: $cSt]\n\n📝 CHATBOT:\n$curMsg\n\n🧠 AI:\n$curPrompt"
+                        replyMessage = "📊 HỆ THỐNG AUTO REPLY\n[ALL: $mSt] | [AI: $aSt] | [CHATBOT: $cSt]\n👤 YES NAME: $curYes\n🚫 NO NAME: $curNo\n\n📝 CHATBOT:\n$curMsg\n\n🧠 AI:\n$curPrompt"
+                    }
+                    text.startsWith("YES_NAME:", ignoreCase = true) || text.startsWith("YES NAME:", ignoreCase = true) || text.startsWith("TEN:", ignoreCase = true) -> {
+                        val newNames = text.substringAfter(":").trim()
+                        prefs.edit().putString("yes_name", newNames).apply()
+                        replyMessage = "✅ Đã đổi YES_NAME thành:\n${newNames.ifEmpty { "Tất cả" }}"
+                    }
+                    text.startsWith("NO_NAME:", ignoreCase = true) || text.startsWith("NO NAME:", ignoreCase = true) -> {
+                        val newNames = text.substringAfter(":").trim()
+                        prefs.edit().putString("no_name", newNames).apply()
+                        replyMessage = "✅ Đã đổi NO_NAME thành:\n${newNames.ifEmpty { "Không có" }}"
                     }
                     text.startsWith("CHATBOT:", ignoreCase = true) -> {
                         val newMsg = text.substringAfter(":").trim()
@@ -124,7 +139,7 @@ class ReplyService : NotificationListenerService() {
                 }
 
                 if (replyMessage.isNotEmpty()) {
-                    AppLog.add(this@ReplyService, "🛠️ [LỆNH TỪ XA]: $text")
+                    AppLog.add(this@ReplyService, "🛠️", "LỆNH TỪ XA", text)
                     if (action != null) sendReply(action, replyMessage)
                     return
                 }
@@ -135,6 +150,28 @@ class ReplyService : NotificationListenerService() {
         if (!prefs.getBoolean("master_on", true)) return
         val allowedApps = prefs.getStringSet("allowed_apps", setOf("com.facebook.orca", "org.telegram.messenger", "com.discord", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill")) ?: setOf()
         if (sbn.packageName !in allowedApps) return
+
+        // 1. Kiểm tra NO_NAME (Chặn người có tên trong danh sách)
+        val noNameStr = prefs.getString("no_name", "") ?: ""
+        if (noNameStr.isNotBlank()) {
+            val keywords = noNameStr.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            if (keywords.any { kw -> title.contains(kw, ignoreCase = true) }) {
+                AppLog.add(this@ReplyService, "🚫", "NO_NAME Chặn", "$title - $text")
+                sendLogToServer("CHẶN_NO_NAME", title, text)
+                return
+            }
+        }
+
+        // 2. Kiểm tra YES_NAME (Chỉ rep người có tên trong danh sách)
+        val yesNameStr = prefs.getString("yes_name", "") ?: prefs.getString("allow_names", "") ?: ""
+        if (yesNameStr.isNotBlank()) {
+            val keywords = yesNameStr.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            if (!keywords.any { kw -> title.contains(kw, ignoreCase = true) }) {
+                AppLog.add(this@ReplyService, "⚙️", "YES_NAME Bỏ qua", "$title - $text")
+                sendLogToServer("BỎ_QUA_YES_NAME", title, text)
+                return
+            }
+        }
 
         val isAiEnabled = prefs.getBoolean("ai_on", true)
         val isManualBusy = prefs.getBoolean("manual_busy_on", false)
@@ -205,7 +242,7 @@ class ReplyService : NotificationListenerService() {
             AntiSpamState.lastMsgHashMap[key] = msgHash
         }
 
-        AppLog.add(this@ReplyService, "📩 [$title]: $text")
+        AppLog.add(this@ReplyService, "📩", title, text)
 
         scope.launch {
             if (sessionCode == -1) {
@@ -213,11 +250,11 @@ class ReplyService : NotificationListenerService() {
                     val reply = fetchReply(title, text)
                     if (reply != null) {
                         sendReply(action, reply)
-                        AppLog.add(this@ReplyService, "🤖 [AI trả lời]: $reply")
+                        AppLog.add(this@ReplyService, "🤖", "AI trả lời $title", reply)
                         sendLogToServer("BOT_AI", title, text, reply)
                     }
                 } else {
-                    AppLog.add(this@ReplyService, "⚙️ [Bỏ qua]: Đang giờ rảnh và đã tắt AI.")
+                    AppLog.add(this@ReplyService, "⚙️", "Bỏ qua $title", "Đang giờ rảnh và đã tắt AI")
                     sendLogToServer("BỎ_QUA", title, text)
                 }
                 return@launch
@@ -225,7 +262,7 @@ class ReplyService : NotificationListenerService() {
 
             if (customBusyMessage.isNotBlank()) {
                 sendReply(action, customBusyMessage)
-                AppLog.add(this@ReplyService, "🤖 [Đã báo bận cho $title]")
+                AppLog.add(this@ReplyService, "🤖", "Đã báo bận cho $title", customBusyMessage)
                 sendLogToServer("BÁO_BẬN", title, text, customBusyMessage)
             }
         }

@@ -42,15 +42,28 @@ object AppLog {
     private val _logs = MutableSharedFlow<String>(replay = 100)
     val logs = _logs.asSharedFlow()
     
-    fun add(context: Context, message: String) {
-        _logs.tryEmit(message)
-        // Lưu Log vào bộ nhớ điện thoại để không bị mất khi Cập nhật hoặc Tắt App
+    fun add(context: Context, icon: String, title: String, message: String) {
+        val now = java.util.Date()
+        val timeStr = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(now)
+        val dateStr = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()).format(now)
+
         val prefs = context.getSharedPreferences("AutoReplyLogs", Context.MODE_PRIVATE)
+        val lastDate = prefs.getString("last_log_date", "") ?: ""
+
+        var logEntry = ""
+        if (lastDate != dateStr) {
+            logEntry += "--- 📅 Ngày $dateStr ---\n"
+            prefs.edit().putString("last_log_date", dateStr).apply()
+        }
+
+        logEntry += "$icon [$timeStr] $title:\n$message"
+
+        _logs.tryEmit(logEntry)
+
         val currentLogs = prefs.getString("logs", "") ?: ""
-        var newLogs = currentLogs + message + "\n\n"
-        // Giới hạn lưu 20,000 ký tự cuối cùng để tránh đầy bộ nhớ
-        if (newLogs.length > 20000) {
-            newLogs = newLogs.substring(newLogs.length - 20000)
+        var newLogs = currentLogs + logEntry + "\n\n"
+        if (newLogs.length > 30000) {
+            newLogs = newLogs.substring(newLogs.length - 30000)
         }
         prefs.edit().putString("logs", newLogs).apply()
     }
@@ -69,7 +82,13 @@ class MainActivity : Activity() {
     private lateinit var switchMaster: Switch
     private lateinit var switchAI: Switch
     private lateinit var switchManualBusy: Switch
+    private lateinit var cardMaster: LinearLayout
+    private lateinit var cardAI: LinearLayout
+    private lateinit var cardManual: LinearLayout
     private lateinit var editBusyMsg: EditText
+    private lateinit var editPrompt: EditText
+    private lateinit var editYesName: EditText
+    private lateinit var editNoName: EditText
     private lateinit var rangesContainer: LinearLayout
     private lateinit var appsContainer: LinearLayout
     private lateinit var btnRow: LinearLayout
@@ -83,19 +102,26 @@ class MainActivity : Activity() {
     private var timeRanges = mutableListOf<JSONObject>()
     private var selectedApps = mutableSetOf<String>()
 
+    private fun updateCardTheme(card: LinearLayout, isChecked: Boolean) {
+        card.background = createRoundBg(if (isChecked) "#1B3B2B" else "#1C1C24", 32f) // Xanh khi BẬT, Xám khi TẮT
+    }
+
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPrefs, key ->
         when (key) {
             "master_on" -> {
                 val isOn = sharedPrefs.getBoolean("master_on", true)
                 if (switchMaster.isChecked != isOn) switchMaster.isChecked = isOn
+                if (::cardMaster.isInitialized) updateCardTheme(cardMaster, isOn)
             }
             "ai_on" -> {
                 val isOn = sharedPrefs.getBoolean("ai_on", true)
                 if (switchAI.isChecked != isOn) switchAI.isChecked = isOn
+                if (::cardAI.isInitialized) updateCardTheme(cardAI, isOn)
             }
             "manual_busy_on" -> {
                 val isOn = sharedPrefs.getBoolean("manual_busy_on", false)
                 if (switchManualBusy.isChecked != isOn) switchManualBusy.isChecked = isOn
+                if (::cardManual.isInitialized) updateCardTheme(cardManual, isOn)
             }
         }
     }
@@ -228,7 +254,7 @@ class MainActivity : Activity() {
         tab1Layout.addView(btnRow)
 
         // Các công tắc
-        val cardMaster = createCard()
+        cardMaster = createCard()
         switchMaster = Switch(this).apply {
             text = "ALL"
             setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(30, 40, 30, 40)
@@ -236,8 +262,9 @@ class MainActivity : Activity() {
         }
         cardMaster.addView(switchMaster)
         tab1Layout.addView(cardMaster)
+        updateCardTheme(cardMaster, switchMaster.isChecked)
 
-        val cardAI = createCard()
+        cardAI = createCard()
         switchAI = Switch(this).apply {
             text = "AI"
             setTextColor(Color.parseColor("#BBBBBB")); textSize = 15f; setPadding(30, 40, 30, 40)
@@ -245,8 +272,9 @@ class MainActivity : Activity() {
         }
         cardAI.addView(switchAI)
         tab1Layout.addView(cardAI)
+        updateCardTheme(cardAI, switchAI.isChecked)
 
-        val cardManual = createCard()
+        cardManual = createCard()
         switchManualBusy = Switch(this).apply {
             text = "CHATBOT"
             setTextColor(Color.parseColor("#FF9800")); textSize = 15f; paint.isFakeBoldText = true; setPadding(30, 40, 30, 40)
@@ -254,9 +282,11 @@ class MainActivity : Activity() {
         }
         cardManual.addView(switchManualBusy)
         tab1Layout.addView(cardManual)
+        updateCardTheme(cardManual, switchManualBusy.isChecked)
         
         switchMaster.setOnCheckedChangeListener { _, isChecked -> 
             prefs.edit().putBoolean("master_on", isChecked).apply()
+            updateCardTheme(cardMaster, isChecked)
             if (!isChecked) {
                 switchAI.isChecked = false
                 switchManualBusy.isChecked = false
@@ -267,6 +297,7 @@ class MainActivity : Activity() {
         
         switchAI.setOnCheckedChangeListener { _, isChecked -> 
             prefs.edit().putBoolean("ai_on", isChecked).apply()
+            updateCardTheme(cardAI, isChecked)
             if (isChecked) {
                 switchMaster.isChecked = true
                 switchManualBusy.isChecked = false // AI bật thì CHATBOT tắt
@@ -277,6 +308,7 @@ class MainActivity : Activity() {
         
         switchManualBusy.setOnCheckedChangeListener { _, isChecked -> 
             prefs.edit().putBoolean("manual_busy_on", isChecked).apply()
+            updateCardTheme(cardManual, isChecked)
             if (isChecked) {
                 // Lưu thời điểm bật làm ID để gửi thông báo lại (Session mới)
                 prefs.edit().putLong("manual_busy_time", System.currentTimeMillis()).apply()
@@ -312,6 +344,42 @@ class MainActivity : Activity() {
         cardApp.addView(appsContainer)
         tab2Layout.addView(cardApp)
         renderApps()
+
+        // YES NAME (Chỉ rep người có tên trong danh sách)
+        val cardYesName = createCard()
+        cardYesName.addView(TextView(this).apply {
+            text = "👤 YES NAME (Chỉ rep người có tên):"
+            setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true
+            setPadding(40, 40, 40, 10)
+        })
+
+        editYesName = EditText(this).apply {
+            setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
+            setHint("Ví dụ: Sơn, Bắc Sơn (Để trống = Rep tất cả)")
+            setText(prefs.getString("yes_name", ""))
+            setPadding(40, 20, 40, 40); minLines = 2
+            background = null
+        }
+        cardYesName.addView(editYesName)
+        tab2Layout.addView(cardYesName)
+
+        // NO NAME (Chặn không rep người có tên trong danh sách)
+        val cardNoName = createCard()
+        cardNoName.addView(TextView(this).apply {
+            text = "🚫 NO NAME (Chặn người có tên):"
+            setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true
+            setPadding(40, 40, 40, 10)
+        })
+
+        editNoName = EditText(this).apply {
+            setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
+            setHint("Ví dụ: Sếp, Vay Tiền (Chặn không rep những người này)")
+            setText(prefs.getString("no_name", ""))
+            setPadding(40, 20, 40, 40); minLines = 2
+            background = null
+        }
+        cardNoName.addView(editNoName)
+        tab2Layout.addView(cardNoName)
 
         // Khung Giờ Bận
         val cardTime = createCard()
@@ -367,13 +435,19 @@ class MainActivity : Activity() {
                     prefs.edit()
                         .putString("busy_msg", editBusyMsg.text.toString())
                         .putString("ai_prompt", editPrompt.text.toString())
+                        .putString("yes_name", editYesName.text.toString())
+                        .putString("no_name", editNoName.text.toString())
                         .apply()
                     saveRanges()
                     editBusyMsg.clearFocus()
                     editPrompt.clearFocus()
+                    editYesName.clearFocus()
+                    editNoName.clearFocus()
                     val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
                     imm.hideSoftInputFromWindow(editBusyMsg.windowToken, 0)
                     imm.hideSoftInputFromWindow(editPrompt.windowToken, 0)
+                    imm.hideSoftInputFromWindow(editYesName.windowToken, 0)
+                    imm.hideSoftInputFromWindow(editNoName.windowToken, 0)
                     Toast.makeText(this@MainActivity, "Đã lưu toàn bộ cấu hình!", Toast.LENGTH_SHORT).show()
                 }.setNegativeButton("HỦY", null).show()
             }

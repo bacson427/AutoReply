@@ -322,6 +322,31 @@ class MainActivity : Activity() {
             }
         }
 
+        // Bảng tra cứu Lệnh Từ Xa
+        val cardRemoteCommands = createCard()
+        cardRemoteCommands.addView(TextView(this).apply {
+            text = "🛠️ LỆNH TỪ XA (Remote Commands):"
+            setTextColor(Color.WHITE); textSize = 15f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
+        })
+        cardRemoteCommands.addView(TextView(this).apply {
+            text = """
+                • KIEM_TRA : Báo cáo trạng thái
+                • BAT_ALL / TAT_ALL : Bật/Tắt công tắc tổng
+                • BAT_AI / TAT_AI : Bật/Tắt AI
+                • BAT_CHATBOT / TAT_CHATBOT : Bật/Tắt Chatbot
+                • CHATBOT: <nội dung> : Đổi nội dung Chatbot
+                • AI: <prompt> : Đổi tính cách AI
+                • YES_NAME: <tên> : Chỉ rep người có tên
+                • NO_NAME: <tên> : Chặn người có tên
+                (Nhắn YES_NAME: hoặc NO_NAME: để xóa)
+            """.trimIndent()
+            setTextColor(Color.parseColor("#B0BEC5"))
+            textSize = 12f
+            setPadding(40, 0, 40, 30)
+            setLineSpacing(8f, 1f)
+        })
+        tab1Layout.addView(cardRemoteCommands)
+
         scrollTab1.addView(tab1Layout)
 
 
@@ -345,17 +370,17 @@ class MainActivity : Activity() {
         tab2Layout.addView(cardApp)
         renderApps()
 
-        // YES NAME (Chỉ rep người có tên trong danh sách)
+        // YES_NAME
         val cardYesName = createCard()
         cardYesName.addView(TextView(this).apply {
-            text = "👤 YES NAME (Chỉ rep người có tên):"
+            text = "👤 YES_NAME:"
             setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true
             setPadding(40, 40, 40, 10)
         })
 
         editYesName = EditText(this).apply {
             setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
-            setHint("Ví dụ: Sơn, Bắc Sơn (Để trống = Rep tất cả)")
+            setHint("Sơn, Bắc Sơn")
             setText(prefs.getString("yes_name", ""))
             setPadding(40, 20, 40, 40); minLines = 2
             background = null
@@ -363,17 +388,17 @@ class MainActivity : Activity() {
         cardYesName.addView(editYesName)
         tab2Layout.addView(cardYesName)
 
-        // NO NAME (Chặn không rep người có tên trong danh sách)
+        // NO_NAME
         val cardNoName = createCard()
         cardNoName.addView(TextView(this).apply {
-            text = "🚫 NO NAME (Chặn người có tên):"
+            text = "🚫 NO_NAME:"
             setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true
             setPadding(40, 40, 40, 10)
         })
 
         editNoName = EditText(this).apply {
             setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
-            setHint("Ví dụ: Sếp, Vay Tiền (Chặn không rep những người này)")
+            setHint("Sếp, Vay Tiền")
             setText(prefs.getString("no_name", ""))
             setPadding(40, 20, 40, 40); minLines = 2
             background = null

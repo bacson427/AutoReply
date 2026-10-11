@@ -242,7 +242,7 @@ class ReplyService : NotificationListenerService() {
             AntiSpamState.lastMsgHashMap[key] = msgHash
         }
 
-        AppLog.add(this@ReplyService, "📩", title, text)
+        AppLog.add(this@ReplyService, "📩", "Nhận từ $title", text)
 
         scope.launch {
             if (sessionCode == -1) {
@@ -250,7 +250,7 @@ class ReplyService : NotificationListenerService() {
                     val reply = fetchReply(title, text)
                     if (reply != null) {
                         sendReply(action, reply)
-                        AppLog.add(this@ReplyService, "🤖", "AI trả lời $title", reply)
+                        AppLog.add(this@ReplyService, "🤖", "Trả lời AI cho $title", reply)
                         sendLogToServer("BOT_AI", title, text, reply)
                     }
                 } else {
@@ -262,7 +262,7 @@ class ReplyService : NotificationListenerService() {
 
             if (customBusyMessage.isNotBlank()) {
                 sendReply(action, customBusyMessage)
-                AppLog.add(this@ReplyService, "🤖", "Đã báo bận cho $title", customBusyMessage)
+                AppLog.add(this@ReplyService, "🤖", "Báo bận cho $title", customBusyMessage)
                 sendLogToServer("BÁO_BẬN", title, text, customBusyMessage)
             }
         }

@@ -5,6 +5,8 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.TimePickerDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -12,6 +14,7 @@ import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
@@ -27,16 +30,18 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import androidx.core.content.FileProvider
-import android.os.Build
+import java.util.concurrent.TimeUnit
 
 object AppLog {
     private val _logs = MutableSharedFlow<String>(replay = 100)
@@ -52,7 +57,7 @@ object AppLog {
 
         var logEntry = ""
         if (lastDate != dateStr) {
-            logEntry += "--- 📅 Ngày $dateStr ---\n"
+            logEntry += "--- 📅 Date $dateStr ---\n"
             prefs.edit().putString("last_log_date", dateStr).apply()
         }
 
@@ -71,6 +76,12 @@ object AppLog {
     fun load(context: Context): String {
         return context.getSharedPreferences("AutoReplyLogs", Context.MODE_PRIVATE).getString("logs", "") ?: ""
     }
+
+    fun clear(context: Context) {
+        context.getSharedPreferences("AutoReplyLogs", Context.MODE_PRIVATE)
+            .edit().remove("logs").remove("last_log_date").apply()
+        _logs.tryEmit("__CLEARED__")
+    }
 }
 
 @SuppressLint("SetTextI18n", "UseSwitchCompatOrMaterialCode")
@@ -85,10 +96,16 @@ class MainActivity : Activity() {
     private lateinit var cardMaster: LinearLayout
     private lateinit var cardAI: LinearLayout
     private lateinit var cardManual: LinearLayout
+
+    // Server & Config Inputs
+    private lateinit var editServerUrl: EditText
+    private lateinit var editBotSecret: EditText
+    private lateinit var editMyNames: EditText
     private lateinit var editBusyMsg: EditText
     private lateinit var editPrompt: EditText
     private lateinit var editYesName: EditText
     private lateinit var editNoName: EditText
+
     private lateinit var rangesContainer: LinearLayout
     private lateinit var appsContainer: LinearLayout
     private lateinit var btnRow: LinearLayout
@@ -98,13 +115,8 @@ class MainActivity : Activity() {
     private lateinit var btnUpdateHeader: Button
     private lateinit var logTextView: TextView
     
-    // Data
     private var timeRanges = mutableListOf<JSONObject>()
     private var selectedApps = mutableSetOf<String>()
-
-    private fun updateCardTheme(card: LinearLayout, isChecked: Boolean) {
-        card.background = createRoundBg(if (isChecked) "#1B3B2B" else "#1C1C24", 32f) // Xanh khi BẬT, Xám khi TẮT
-    }
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPrefs, key ->
         when (key) {
@@ -128,6 +140,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        
         prefs = getSharedPreferences("AutoReplyPrefs", Context.MODE_PRIVATE)
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         
@@ -139,7 +152,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.parseColor("#0F0F13"))
         }
 
-        // --- HEADER (GHIM CHẾT) ---
+        // --- HEADER ---
         val headerLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -151,7 +164,6 @@ class MainActivity : Activity() {
         val logoView = ImageView(this).apply {
             setImageResource(R.mipmap.logo)
             layoutParams = LinearLayout.LayoutParams(120, 120).apply { setMargins(0, 0, 30, 0) }
-            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://your-website.com"))) }
         }
         
         val titleContainer = LinearLayout(this).apply {
@@ -160,8 +172,8 @@ class MainActivity : Activity() {
         }
         
         val titleView = TextView(this).apply {
-            text = "AUTO REPLY APP"
-            textSize = 15f
+            text = "AUTOREPLY OSS"
+            textSize = 16f
             setTextColor(Color.parseColor("#4CAF50"))
             paint.isFakeBoldText = true
         }
@@ -179,7 +191,6 @@ class MainActivity : Activity() {
             setTextColor(Color.parseColor("#AAAAAA"))
             setPadding(0, 5, 0, 0)
             setOnClickListener {
-                // Bấm vào Tên Phiên Bản để kiểm tra cập nhật thủ công
                 checkForUpdate(silent = false)
             }
         }
@@ -188,30 +199,30 @@ class MainActivity : Activity() {
         titleContainer.addView(tvVersionHeader)
 
         btnUpdateHeader = Button(this).apply {
-            text = "CẬP NHẬT"
+            text = "UPDATE"
             background = createRoundBg("#FF9800", 50f)
             setTextColor(Color.WHITE)
             textSize = 12f
             paint.isFakeBoldText = true
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90)
             setPadding(30, 0, 30, 0)
-            visibility = View.GONE // Ẩn mặc định, chỉ hiện khi có bản mới
+            visibility = View.GONE
         }
 
         headerLayout.addView(logoView)
         headerLayout.addView(titleContainer)
         headerLayout.addView(btnUpdateHeader)
         
-        // --- TAB BAR LƯỚT NGANG ---
+        // --- TAB BAR ---
         val tabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(20, 20, 20, 20)
             setBackgroundColor(Color.parseColor("#121215"))
         }
 
-        val btnTab1 = Button(this).apply { text = "ĐIỀU KHIỂN"; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
-        val btnTab2 = Button(this).apply { text = "CẤU HÌNH"; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
-        val btnTab3 = Button(this).apply { text = "NHẬT KÝ"; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
+        val btnTab1 = Button(this).apply { text = "CONTROLS"; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
+        val btnTab2 = Button(this).apply { text = "SETTINGS"; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
+        val btnTab3 = Button(this).apply { text = "LOGS"; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
         
         tabBar.addView(btnTab1)
         tabBar.addView(btnTab2)
@@ -222,7 +233,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
 
-        // TAB 1: ĐIỀU KHIỂN
+        // ==================== TAB 1: CONTROLS ====================
         val scrollTab1 = ScrollView(this)
         val tab1Layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -230,17 +241,17 @@ class MainActivity : Activity() {
             layoutTransition = LayoutTransition()
         }
         
-        // Quyền & Pin (Sẽ bị ẩn nếu đã cấp quyền)
+        // Permissions & Battery
         btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, 40) }
         btnNotif = Button(this).apply {
-            text = "Quyền Thông Báo"
+            text = "Notification Access"
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(0,0,10,0) }
             background = createRoundBg("#2B2B36")
             setTextColor(Color.WHITE)
             setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         }
         btnBattery = Button(this).apply {
-            text = "Tắt Tối Ưu Pin"
+            text = "Disable Battery Opt"
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(10,0,0,0) }
             background = createRoundBg("#D32F2F")
             setTextColor(Color.WHITE)
@@ -253,10 +264,10 @@ class MainActivity : Activity() {
         btnRow.addView(btnBattery)
         tab1Layout.addView(btnRow)
 
-        // Các công tắc
+        // Switches
         cardMaster = createCard()
         switchMaster = Switch(this).apply {
-            text = "ALL"
+            text = "ALL (Master Switch)"
             setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(30, 40, 30, 40)
             isChecked = prefs.getBoolean("master_on", true)
         }
@@ -266,7 +277,7 @@ class MainActivity : Activity() {
 
         cardAI = createCard()
         switchAI = Switch(this).apply {
-            text = "AI"
+            text = "AI (Smart Auto-Reply)"
             setTextColor(Color.parseColor("#BBBBBB")); textSize = 15f; setPadding(30, 40, 30, 40)
             isChecked = prefs.getBoolean("ai_on", true)
         }
@@ -276,7 +287,7 @@ class MainActivity : Activity() {
 
         cardManual = createCard()
         switchManualBusy = Switch(this).apply {
-            text = "CHATBOT"
+            text = "CHATBOT (Manual Busy Reply)"
             setTextColor(Color.parseColor("#FF9800")); textSize = 15f; paint.isFakeBoldText = true; setPadding(30, 40, 30, 40)
             isChecked = prefs.getBoolean("manual_busy_on", false)
         }
@@ -300,7 +311,7 @@ class MainActivity : Activity() {
             updateCardTheme(cardAI, isChecked)
             if (isChecked) {
                 switchMaster.isChecked = true
-                switchManualBusy.isChecked = false // AI bật thì CHATBOT tắt
+                switchManualBusy.isChecked = false
             } else if (!switchManualBusy.isChecked) {
                 switchMaster.isChecked = false
             }
@@ -310,35 +321,37 @@ class MainActivity : Activity() {
             prefs.edit().putBoolean("manual_busy_on", isChecked).apply()
             updateCardTheme(cardManual, isChecked)
             if (isChecked) {
-                // Lưu thời điểm bật làm ID để gửi thông báo lại (Session mới)
                 prefs.edit().putLong("manual_busy_time", System.currentTimeMillis()).apply()
             }
-            rangesContainer.alpha = if (isChecked) 0.3f else 1.0f
+            if (::rangesContainer.isInitialized) {
+                rangesContainer.alpha = if (isChecked) 0.3f else 1.0f
+            }
             if (isChecked) {
                 switchMaster.isChecked = true
-                switchAI.isChecked = false // CHATBOT bật thì AI tắt
+                switchAI.isChecked = false
             } else if (!switchAI.isChecked) {
                 switchMaster.isChecked = false
             }
         }
 
-        // Bảng tra cứu Lệnh Từ Xa
+        // Remote Commands Table
         val cardRemoteCommands = createCard()
         cardRemoteCommands.addView(TextView(this).apply {
-            text = "🛠️ LỆNH TỪ XA (Remote Commands):"
+            text = "🛠️ REMOTE CONTROL COMMANDS:"
             setTextColor(Color.WHITE); textSize = 15f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
         })
         cardRemoteCommands.addView(TextView(this).apply {
             text = """
-                • KIEM_TRA : Báo cáo trạng thái
-                • BAT_ALL / TAT_ALL : Bật/Tắt công tắc tổng
-                • BAT_AI / TAT_AI : Bật/Tắt AI
-                • BAT_CHATBOT / TAT_CHATBOT : Bật/Tắt Chatbot
-                • CHATBOT: <nội dung> : Đổi nội dung Chatbot
-                • AI: <prompt> : Đổi tính cách AI
-                • YES_NAME: <tên> : Chỉ rep người có tên
-                • NO_NAME: <tên> : Chặn người có tên
-                (Nhắn YES_NAME: hoặc NO_NAME: để xóa)
+• STATUS / CHECK : System status report
+• ENABLE_ALL / DISABLE_ALL : Toggle master switch
+• ENABLE_AI / DISABLE_AI : Toggle AI replies
+• ENABLE_CHATBOT / DISABLE_CHATBOT : Toggle busy chatbot
+• CHATBOT: <message> : Update busy reply text
+• AI: <prompt> : Update AI personality prompt
+• YES_NAME: <names> : Whitelist contacts (empty to clear)
+• NO_NAME: <names> : Blacklist contacts (empty to clear)
+• MY_NAME: <names> : Update recognized owner names
+• HELP : View available commands
             """.trimIndent()
             setTextColor(Color.parseColor("#B0BEC5"))
             textSize = 12f
@@ -350,7 +363,7 @@ class MainActivity : Activity() {
         scrollTab1.addView(tab1Layout)
 
 
-        // TAB 2: CẤU HÌNH
+        // ==================== TAB 2: SETTINGS ====================
         val scrollTab2 = ScrollView(this).apply { visibility = View.GONE }
         val tab2Layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -359,146 +372,236 @@ class MainActivity : Activity() {
             isFocusableInTouchMode = true
         }
 
-        // App Hỗ Trợ
+        // 1. Server Configuration
+        val cardServer = createCard()
+        cardServer.addView(TextView(this).apply {
+            text = "🌐 SERVER & API CONFIGURATION:"
+            setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
+        })
+        
+        cardServer.addView(TextView(this).apply {
+            text = "Vercel Backend URL:"
+            setTextColor(Color.parseColor("#81C784")); textSize = 13f; setPadding(40, 10, 40, 0)
+        })
+        editServerUrl = EditText(this).apply {
+            setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
+            setHint("https://your-server.vercel.app")
+            setText(prefs.getString("server_url", ""))
+            setPadding(40, 10, 40, 20); minLines = 1; background = null
+        }
+        cardServer.addView(editServerUrl)
+
+        cardServer.addView(TextView(this).apply {
+            text = "Bot Secret (x-bot-secret):"
+            setTextColor(Color.parseColor("#81C784")); textSize = 13f; setPadding(40, 10, 40, 0)
+        })
+        editBotSecret = EditText(this).apply {
+            setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
+            setHint("YOUR_BOT_SECRET_HERE")
+            setText(prefs.getString("bot_secret", ""))
+            setPadding(40, 10, 40, 20); minLines = 1; background = null
+        }
+        cardServer.addView(editBotSecret)
+
+        val btnTestServer = Button(this).apply {
+            text = "⚡ TEST SERVER CONNECTION"
+            background = createRoundBg("#37474F", 20f)
+            setTextColor(Color.parseColor("#80D8FF"))
+            textSize = 13f
+            paint.isFakeBoldText = true
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 110).apply { setMargins(40, 10, 40, 30) }
+            setOnClickListener { testServerConnection() }
+        }
+        cardServer.addView(btnTestServer)
+        tab2Layout.addView(cardServer)
+
+        // 2. Recognized Names
+        val cardMyNames = createCard()
+        cardMyNames.addView(TextView(this).apply {
+            text = "👤 RECOGNIZED NAMES (MY_NAMES):"
+            setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
+        })
+        cardMyNames.addView(TextView(this).apply {
+            text = "Enter your display names/aliases (comma-separated). Used to recognize your own outgoing messages (prevents self-replies) and authorize remote control commands:"
+            setTextColor(Color.parseColor("#90A4AE")); textSize = 12f; setPadding(40, 0, 40, 10)
+        })
+        editMyNames = EditText(this).apply {
+            setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
+            setHint("You, Owner, Admin, ...")
+            setText(prefs.getString("my_names", ""))
+            setPadding(40, 10, 40, 30); minLines = 1; background = null
+        }
+        cardMyNames.addView(editMyNames)
+        tab2Layout.addView(cardMyNames)
+
+        // 3. Supported Apps
         val cardApp = createCard()
-        val appHeaderLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(40, 40, 40, 20); gravity = Gravity.CENTER_VERTICAL }
-        appHeaderLayout.addView(TextView(this).apply { text = "📱 APP:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
-        appHeaderLayout.addView(Button(this).apply { text = "+ THÊM"; background = createRoundBg("#03A9F4"); setTextColor(Color.WHITE); textSize = 12f; setPadding(20,0,20,0); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90); setOnClickListener { showAddAppDialog() } })
+        val appHeaderLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(40, 30, 40, 10); gravity = Gravity.CENTER_VERTICAL }
+        appHeaderLayout.addView(TextView(this).apply { text = "📱 SUPPORTED APPS:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
+        appHeaderLayout.addView(Button(this).apply { text = "+ ADD APP"; background = createRoundBg("#03A9F4"); setTextColor(Color.WHITE); textSize = 12f; setPadding(20,0,20,0); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90); setOnClickListener { showAddAppDialog() } })
         cardApp.addView(appHeaderLayout)
         appsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 0, 40, 30); layoutTransition = LayoutTransition() }
         cardApp.addView(appsContainer)
         tab2Layout.addView(cardApp)
         renderApps()
 
-        // YES_NAME
+        // 4. YES_NAME Whitelist
         val cardYesName = createCard()
         cardYesName.addView(TextView(this).apply {
-            text = "👤 YES_NAME:"
-            setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true
-            setPadding(40, 40, 40, 10)
+            text = "✅ YES_NAME (Whitelist Contacts):"
+            setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
         })
-
         editYesName = EditText(this).apply {
             setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
-            setHint("Sơn, Bắc Sơn")
+            setHint("Name 1, Name 2 (empty = reply to all)")
             setText(prefs.getString("yes_name", ""))
-            setPadding(40, 20, 40, 40); minLines = 2
-            background = null
+            setPadding(40, 10, 40, 30); minLines = 2; background = null
         }
         cardYesName.addView(editYesName)
         tab2Layout.addView(cardYesName)
 
-        // NO_NAME
+        // 5. NO_NAME Blacklist
         val cardNoName = createCard()
         cardNoName.addView(TextView(this).apply {
-            text = "🚫 NO_NAME:"
-            setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true
-            setPadding(40, 40, 40, 10)
+            text = "🚫 NO_NAME (Blacklist Contacts):"
+            setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
         })
-
         editNoName = EditText(this).apply {
             setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
-            setHint("Sếp, Vay Tiền")
+            setHint("Spam, Telemarketer, Unknown...")
             setText(prefs.getString("no_name", ""))
-            setPadding(40, 20, 40, 40); minLines = 2
-            background = null
+            setPadding(40, 10, 40, 30); minLines = 2; background = null
         }
         cardNoName.addView(editNoName)
         tab2Layout.addView(cardNoName)
 
-        // Khung Giờ Bận
+        // 6. Automatic Busy Schedule
         val cardTime = createCard()
-        val timeHeaderLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(40, 40, 40, 20); gravity = Gravity.CENTER_VERTICAL }
-        timeHeaderLayout.addView(TextView(this).apply { text = "⏰ Hẹn giờ tự động:"; setTextColor(Color.WHITE); textSize = 15f; paint.isFakeBoldText = true; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
-        timeHeaderLayout.addView(Button(this).apply { text = "+ THÊM"; background = createRoundBg("#4CAF50"); setTextColor(Color.WHITE); textSize = 12f; setPadding(20,0,20,0); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90); setOnClickListener { timeRanges.add(JSONObject().put("sh", 0).put("sm", 0).put("eh", 0).put("em", 0)); renderTimeRanges() } })
+        val timeHeaderLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(40, 30, 40, 10); gravity = Gravity.CENTER_VERTICAL }
+        timeHeaderLayout.addView(TextView(this).apply { text = "⏰ BUSY SCHEDULE (HOURS):"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
+        timeHeaderLayout.addView(Button(this).apply { text = "+ ADD"; background = createRoundBg("#4CAF50"); setTextColor(Color.WHITE); textSize = 12f; setPadding(20,0,20,0); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90); setOnClickListener { timeRanges.add(JSONObject().put("sh", 0).put("sm", 0).put("eh", 0).put("em", 0)); renderTimeRanges() } })
         cardTime.addView(timeHeaderLayout)
         rangesContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 0, 40, 30); layoutTransition = LayoutTransition(); alpha = if (switchManualBusy.isChecked) 0.3f else 1.0f }
         cardTime.addView(rangesContainer)
         tab2Layout.addView(cardTime)
         renderTimeRanges()
 
-        // Nội dung bận
-        val defaultBusyMsg = "Xin lỗi, tôi đang bận có gì liên hệ lại sau!\nBạn có thể liên hệ với tôi theo:\n- YOUR NAME\n- Phone: YOUR PHONE\n- Email: YOUR EMAIL\n- Website: YOUR WEBSITE\n\n(Đây là Bot tự động trả lời)"
+        // 7. Busy Message
+        val defaultBusyMsg = "Sorry, I am currently busy and cannot reply immediately!\nYou can leave a message or reach me at:\n- YOUR NAME\n- Phone: YOUR PHONE\n- Email: YOUR EMAIL\n\n(Automated reply)"
         val cardMsg = createCard()
-        cardMsg.addView(TextView(this).apply { text = "📝 Nội dung báo bận:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 40, 40, 10) })
-        editBusyMsg = EditText(this).apply { setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY); setText(prefs.getString("busy_msg", defaultBusyMsg)); setPadding(40, 20, 40, 40); minLines = 3; background = null }
+        cardMsg.addView(TextView(this).apply { text = "📝 BUSY MESSAGE (CHATBOT):"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10) })
+        editBusyMsg = EditText(this).apply { setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY); setText(prefs.getString("busy_msg", defaultBusyMsg)); setPadding(40, 10, 40, 30); minLines = 3; background = null }
         cardMsg.addView(editBusyMsg)
         tab2Layout.addView(cardMsg)
 
-        // Tính cách AI
+        // 8. AI Prompt
         val cardPrompt = createCard()
         cardPrompt.addView(TextView(this).apply {
-            text = "🧠 Tính cách AI (Prompt):"
-            setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true
-            setPadding(40, 40, 40, 10)
+            text = "🧠 AI PERSONALITY (PROMPT):"
+            setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
         })
-
-        val defaultPrompt = "Bạn là AI, sinh viên 19 tuổi, đang nhắn tin với bạn bè thân thiết. " +
-            "Trả lời bằng tiếng Việt, cực kỳ ngắn gọn (1 câu), tự nhiên, thân mật. " +
-            "Xưng \"t\" hoặc \"tui\", gọi bạn là \"m\" hoặc \"ông/bà\". " +
-            "KHÔNG dùng các câu xã giao kiểu trợ lý ảo. Không xưng là AI. Không dùng markdown."
-
-        val editPrompt = EditText(this).apply {
+        val defaultPrompt = "You are a friendly and helpful assistant. Reply naturally and casually in 1 short sentence. Never reveal that you are an AI. Do not use markdown."
+        editPrompt = EditText(this).apply {
             setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
             setText(prefs.getString("ai_prompt", defaultPrompt))
-            setPadding(40, 20, 40, 40); minLines = 4
-            background = null
+            setPadding(40, 10, 40, 30); minLines = 4; background = null
         }
         cardPrompt.addView(editPrompt)
         tab2Layout.addView(cardPrompt)
 
-        // Nút Lưu
+        // Save Button
         tab2Layout.addView(Button(this).apply {
-            text = "LƯU CẤU HÌNH"
+            text = "💾 SAVE ALL SETTINGS"
             background = createRoundBg("#2196F3", 100f)
             setTextColor(Color.WHITE)
             textSize = 16f
             paint.isFakeBoldText = true
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 140).apply { setMargins(0, 20, 0, 40) }
             setOnClickListener {
-                AlertDialog.Builder(this@MainActivity).setTitle("Xác nhận").setMessage("Lưu toàn bộ thay đổi?").setPositiveButton("LƯU") { _, _ ->
+                AlertDialog.Builder(this@MainActivity).setTitle("Save Confirmation").setMessage("Save all configuration changes?").setPositiveButton("SAVE") { _, _ ->
                     prefs.edit()
+                        .putString("server_url", editServerUrl.text.toString().trim())
+                        .putString("bot_secret", editBotSecret.text.toString().trim())
+                        .putString("my_names", editMyNames.text.toString().trim())
                         .putString("busy_msg", editBusyMsg.text.toString())
                         .putString("ai_prompt", editPrompt.text.toString())
                         .putString("yes_name", editYesName.text.toString())
                         .putString("no_name", editNoName.text.toString())
                         .apply()
                     saveRanges()
-                    editBusyMsg.clearFocus()
-                    editPrompt.clearFocus()
-                    editYesName.clearFocus()
-                    editNoName.clearFocus()
+                    
                     val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                    imm.hideSoftInputFromWindow(editBusyMsg.windowToken, 0)
-                    imm.hideSoftInputFromWindow(editPrompt.windowToken, 0)
-                    imm.hideSoftInputFromWindow(editYesName.windowToken, 0)
-                    imm.hideSoftInputFromWindow(editNoName.windowToken, 0)
-                    Toast.makeText(this@MainActivity, "Đã lưu toàn bộ cấu hình!", Toast.LENGTH_SHORT).show()
-                }.setNegativeButton("HỦY", null).show()
+                    currentFocus?.let { view -> imm.hideSoftInputFromWindow(view.windowToken, 0); view.clearFocus() }
+                    
+                    Toast.makeText(this@MainActivity, "✅ All settings saved successfully!", Toast.LENGTH_SHORT).show()
+                }.setNegativeButton("CANCEL", null).show()
             }
         })
         scrollTab2.addView(tab2Layout)
 
 
-        // TAB 3: NHẬT KÝ
+        // ==================== TAB 3: LOGS ====================
         val scrollTab3 = ScrollView(this).apply { visibility = View.GONE }
         val tab3Layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 40, 40, 60) }
-        val logContainer = createCard()
         
+        // Action Bar for Logs
+        val logActionBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, 30)
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val btnClearLog = Button(this).apply {
+            text = "🗑️ CLEAR LOGS"
+            background = createRoundBg("#D32F2F", 20f)
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            paint.isFakeBoldText = true
+            layoutParams = LinearLayout.LayoutParams(0, 100, 1f).apply { setMargins(0, 0, 10, 0) }
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Clear Logs")
+                    .setMessage("Are you sure you want to clear all recorded activity logs?")
+                    .setPositiveButton("CLEAR") { _, _ ->
+                        AppLog.clear(this@MainActivity)
+                        logTextView.text = "--- 📋 SYSTEM LOGS ---\n\n(No logs recorded yet)"
+                        Toast.makeText(this@MainActivity, "Logs cleared successfully!", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("CANCEL", null)
+                    .show()
+            }
+        }
+        val btnCopyLog = Button(this).apply {
+            text = "📋 COPY LOGS"
+            background = createRoundBg("#2B2B36", 20f)
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            paint.isFakeBoldText = true
+            layoutParams = LinearLayout.LayoutParams(0, 100, 1f).apply { setMargins(10, 0, 0, 0) }
+            setOnClickListener {
+                val fullLogs = AppLog.load(this@MainActivity)
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("AutoReply Logs", fullLogs))
+                Toast.makeText(this@MainActivity, "📋 Logs copied to clipboard!", Toast.LENGTH_SHORT).show()
+            }
+        }
+        logActionBar.addView(btnClearLog)
+        logActionBar.addView(btnCopyLog)
+        tab3Layout.addView(logActionBar)
+
+        val logContainer = createCard()
         logTextView = TextView(this).apply { 
-            // Tải lại Log cũ từ bộ nhớ để không bị mất khi Update
             val oldLogs = AppLog.load(this@MainActivity)
-            text = "--- 📊 LOG SYSTEM ---\n\n" + oldLogs
+            text = if (oldLogs.isEmpty()) "--- 📋 SYSTEM LOGS ---\n\n(No logs recorded yet)" else "--- 📋 SYSTEM LOGS ---\n\n" + oldLogs
             textSize = 12f
             setTextColor(Color.parseColor("#81C784"))
             setPadding(40, 40, 40, 40) 
+            setLineSpacing(4f, 1f)
         }
-        
         logContainer.addView(logTextView)
         tab3Layout.addView(logContainer)
         scrollTab3.addView(tab3Layout)
 
-        // Xử lý chuyển Tab
+        // Tab Switching logic
         fun updateTabStyles(selectedBtn: Button) {
             btnTab1.background = null; btnTab1.setTextColor(Color.parseColor("#888888"))
             btnTab2.background = null; btnTab2.setTextColor(Color.parseColor("#888888"))
@@ -513,7 +616,6 @@ class MainActivity : Activity() {
         btnTab2.setOnClickListener { updateTabStyles(btnTab2); scrollTab1.visibility = View.GONE; scrollTab2.visibility = View.VISIBLE; scrollTab3.visibility = View.GONE }
         btnTab3.setOnClickListener { updateTabStyles(btnTab3); scrollTab1.visibility = View.GONE; scrollTab2.visibility = View.GONE; scrollTab3.visibility = View.VISIBLE; scrollTab3.post { scrollTab3.fullScroll(ScrollView.FOCUS_DOWN) } }
 
-        // Gắn vào giao diện
         contentFrame.addView(scrollTab1)
         contentFrame.addView(scrollTab2)
         contentFrame.addView(scrollTab3)
@@ -525,14 +627,21 @@ class MainActivity : Activity() {
 
         scope.launch {
             AppLog.logs.collect { msg ->
-                logTextView.append(msg + "\n\n")
-                if (scrollTab3.visibility == View.VISIBLE) {
-                    scrollTab3.post { scrollTab3.fullScroll(ScrollView.FOCUS_DOWN) }
+                if (msg == "__CLEARED__") {
+                    logTextView.text = "--- 📋 SYSTEM LOGS ---\n\n(No logs recorded yet)"
+                } else {
+                    if (logTextView.text.contains("(No logs recorded yet)")) {
+                        logTextView.text = "--- 📋 SYSTEM LOGS ---\n\n" + msg + "\n\n"
+                    } else {
+                        logTextView.append(msg + "\n\n")
+                    }
+                    if (scrollTab3.visibility == View.VISIBLE) {
+                        scrollTab3.post { scrollTab3.fullScroll(ScrollView.FOCUS_DOWN) }
+                    }
                 }
             }
         }
 
-        // Tự động kiểm tra bản cập nhật ngầm khi mở app
         checkForUpdate(silent = true)
         checkPermissions()
     }
@@ -559,22 +668,68 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun checkForUpdate(silent: Boolean) {
-        if (!silent) Toast.makeText(this, "Đang kiểm tra cập nhật...", Toast.LENGTH_SHORT).show()
+    private fun testServerConnection() {
+        val serverUrl = editServerUrl.text.toString().trim().removeSuffix("/")
+        val botSecret = editBotSecret.text.toString().trim()
+        
+        if (serverUrl.isEmpty()) {
+            Toast.makeText(this, "Please enter a Server URL first!", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        Toast.makeText(this, "Connecting to server...", Toast.LENGTH_SHORT).show()
         scope.launch(Dispatchers.IO) {
             try {
-                val client = OkHttpClient()
-                val req = Request.Builder().url("https://autoreply-server.vercel.app/api/version").build()
+                val client = OkHttpClient.Builder().callTimeout(10, TimeUnit.SECONDS).build()
+                val req = Request.Builder().url("$serverUrl/api/version").build()
+                client.newCall(req).execute().use { res ->
+                    val body = res.body?.string().orEmpty()
+                    withContext(Dispatchers.Main) {
+                        if (res.isSuccessful) {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("✅ Connection Successful")
+                                .setMessage("Server is live and reachable!\nServer Response: $body")
+                                .setPositiveButton("OK", null)
+                                .show()
+                        } else {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("⚠️ Server Error (" + res.code + ")")
+                                .setMessage("Server responded with HTTP error " + res.code + ".\nPlease check your URL and Vercel deployment.")
+                                .setPositiveButton("OK", null)
+                                .show()
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("❌ Connection Failed")
+                        .setMessage("Could not connect to server:\n" + e.message + "\n\nPlease check your network and domain.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun checkForUpdate(silent: Boolean) {
+        if (!silent) Toast.makeText(this, "Checking for updates...", Toast.LENGTH_SHORT).show()
+        val versionUrl = UpdateChecker.getVersionUrl(this)
+
+        scope.launch(Dispatchers.IO) {
+            try {
+                val client = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
+                val req = Request.Builder().url(versionUrl).build()
                 client.newCall(req).execute().use { res ->
                     if (!res.isSuccessful) {
-                        if (!silent) withContext(Dispatchers.Main) { Toast.makeText(this@MainActivity, "Không có bản cập nhật nào!", Toast.LENGTH_SHORT).show() }
+                        if (!silent) withContext(Dispatchers.Main) { Toast.makeText(this@MainActivity, "No updates found!", Toast.LENGTH_SHORT).show() }
                         return@use
                     }
                     val bodyStr = res.body?.string() ?: ""
                     val json = JSONObject(bodyStr)
                     
                     val remoteTag = json.optString("version", "")
-                    val notes = json.optString("changelog", "Không có thông tin mới.")
+                    val notes = json.optString("changelog", "No release notes available.")
                     val link = json.optString("url", "")
                     
                     val updatePrefs = getSharedPreferences("autoreply_update", Context.MODE_PRIVATE)
@@ -582,7 +737,6 @@ class MainActivity : Activity() {
                     
                     withContext(Dispatchers.Main) {
                         if (remoteTag.isNotEmpty() && link.isNotEmpty() && remoteTag != savedTag) {
-                            // Hàm thực hiện Cập Nhật: Lưu tag mới vào prefs + Ẩn nút + Tải APK
                             val doUpdate = {
                                 updatePrefs.edit().putString("last_tag", remoteTag).apply()
                                 tvVersionHeader.text = remoteTag
@@ -595,20 +749,20 @@ class MainActivity : Activity() {
 
                             if (!silent) {
                                 AlertDialog.Builder(this@MainActivity)
-                                    .setTitle("🚀 Có bản mới: $remoteTag")
+                                    .setTitle("🚀 Update Available: $remoteTag")
                                     .setMessage(notes)
-                                    .setPositiveButton("CÀI ĐẶT NGAY") { _, _ -> doUpdate() }
-                                    .setNegativeButton("ĐỂ SAU", null)
+                                    .setPositiveButton("INSTALL NOW") { _, _ -> doUpdate() }
+                                    .setNegativeButton("LATER", null)
                                     .show()
                             }
                         } else {
                             btnUpdateHeader.visibility = View.GONE
-                            if (!silent) Toast.makeText(this@MainActivity, "Đã là bản mới nhất ($savedTag)!", Toast.LENGTH_SHORT).show()
+                            if (!silent) Toast.makeText(this@MainActivity, "You are on the latest version ($savedTag)!", Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
             } catch (e: Exception) {
-                if (!silent) withContext(Dispatchers.Main) { Toast.makeText(this@MainActivity, "Lỗi kết nối máy chủ!", Toast.LENGTH_SHORT).show() }
+                if (!silent) withContext(Dispatchers.Main) { Toast.makeText(this@MainActivity, "Update check failed!", Toast.LENGTH_SHORT).show() }
             }
         }
     }
@@ -624,6 +778,10 @@ class MainActivity : Activity() {
 
     private fun createRoundBg(colorCode: String, radius: Float = 24f): GradientDrawable {
         return GradientDrawable().apply { setColor(Color.parseColor(colorCode)); cornerRadius = radius }
+    }
+
+    private fun updateCardTheme(card: LinearLayout, isOn: Boolean) {
+        card.background = createRoundBg(if (isOn) "#1B3B2B" else "#1C1C24", 32f)
     }
 
     private fun loadRanges() {
@@ -649,7 +807,7 @@ class MainActivity : Activity() {
             val obj = timeRanges[i]
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 15, 0, 15) }
             val tvTime = TextView(this).apply {
-                text = "⏳ ${String.format("%02d:%02d", obj.getInt("sh"), obj.getInt("sm"))}   ➡️   ${String.format("%02d:%02d", obj.getInt("eh"), obj.getInt("em"))}"
+                text = "⏱️ ${String.format("%02d:%02d", obj.getInt("sh"), obj.getInt("sm"))}  ➜  ${String.format("%02d:%02d", obj.getInt("eh"), obj.getInt("em"))}"
                 setTextColor(Color.parseColor("#FFCA28")); textSize = 15f; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 setOnClickListener {
                     TimePickerDialog(this@MainActivity, { _, h, m ->
@@ -661,7 +819,7 @@ class MainActivity : Activity() {
                 }
             }
             val btnDel = Button(this).apply {
-                text = "XÓA"; setTextColor(Color.WHITE); textSize = 12f; background = createRoundBg("#424242", 16f)
+                text = "REMOVE"; setTextColor(Color.WHITE); textSize = 12f; background = createRoundBg("#424242", 16f)
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90)
                 setOnClickListener { timeRanges.removeAt(i); renderTimeRanges() }
             }
@@ -685,7 +843,7 @@ class MainActivity : Activity() {
                     val ivIcon = ImageView(this@MainActivity).apply { if (appIcon != null) setImageDrawable(appIcon); layoutParams = LinearLayout.LayoutParams(80, 80).apply { setMargins(0, 0, 20, 0) } }
                     val tvApp = TextView(this@MainActivity).apply { text = appName; setTextColor(Color.parseColor("#29B6F6")); textSize = 15f; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
                     val btnDel = Button(this@MainActivity).apply {
-                        text = "XÓA"; setTextColor(Color.WHITE); textSize = 12f; background = createRoundBg("#424242", 16f)
+                        text = "REMOVE"; setTextColor(Color.WHITE); textSize = 12f; background = createRoundBg("#424242", 16f)
                         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90)
                         setOnClickListener { selectedApps.remove(pkg); prefs.edit().putStringSet("allowed_apps", selectedApps).apply(); renderApps() }
                     }
@@ -697,7 +855,7 @@ class MainActivity : Activity() {
     }
 
     private fun showAddAppDialog() {
-        Toast.makeText(this, "Đang tải danh sách App...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Loading installed apps...", Toast.LENGTH_SHORT).show()
         
         scope.launch(Dispatchers.IO) {
             val pm = packageManager
@@ -761,28 +919,28 @@ class MainActivity : Activity() {
                 scrollView.addView(listLayout)
 
                 AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Chọn APP")
+                    .setTitle("Select Supported Apps")
                     .setView(scrollView)
-                    .setPositiveButton("XONG") { _, _ ->
+                    .setPositiveButton("DONE") { _, _ ->
                         selectedApps.clear()
                         selectedApps.addAll(tempSelectedApps)
                         prefs.edit().putStringSet("allowed_apps", selectedApps).apply()
                         renderApps()
                     }
-                    .setNegativeButton("HỦY", null)
+                    .setNegativeButton("CANCEL", null)
                     .show()
             }
         }
     }
 
     private fun downloadAndInstallApk(url: String) {
-        Toast.makeText(this, "Đang tải bản cập nhật, vui lòng đợi...", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Downloading update, please wait...", Toast.LENGTH_LONG).show()
         scope.launch(Dispatchers.IO) {
             try {
                 val client = OkHttpClient()
                 val request = Request.Builder().url(url).build()
                 client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) throw Exception("Lỗi tải APK")
+                    if (!response.isSuccessful) throw Exception("Failed to download APK (" + response.code + ")")
                     val apkFile = File(cacheDir, "autoreply_update.apk")
                     response.body?.byteStream()?.use { input ->
                         apkFile.outputStream().use { output ->
@@ -795,7 +953,7 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(this@MainActivity, "Lỗi khi tải: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "Download error: " + e.message, Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -808,7 +966,7 @@ class MainActivity : Activity() {
                     data = Uri.parse("package:$packageName")
                 }
                 startActivity(intent)
-                Toast.makeText(this, "Vui lòng BẬT QUYỀN Cài đặt ứng dụng và bấm CẬP NHẬT lại!", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Please allow installing unknown apps and tap UPDATE again!", Toast.LENGTH_LONG).show()
                 return
             }
         }

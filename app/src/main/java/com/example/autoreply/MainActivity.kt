@@ -164,6 +164,7 @@ class MainActivity : Activity() {
         val logoView = ImageView(this).apply {
             setImageResource(R.mipmap.logo)
             layoutParams = LinearLayout.LayoutParams(120, 120).apply { setMargins(0, 0, 30, 0) }
+            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://nguyenbacson.io.vn"))) }
         }
         
         val titleContainer = LinearLayout(this).apply {
@@ -172,8 +173,8 @@ class MainActivity : Activity() {
         }
         
         val titleView = TextView(this).apply {
-            text = "AUTOREPLY OSS"
-            textSize = 16f
+            text = "AUTO REPLY NGUYỄN BẮC SƠN"
+            textSize = 15f
             setTextColor(Color.parseColor("#4CAF50"))
             paint.isFakeBoldText = true
         }
@@ -448,12 +449,12 @@ class MainActivity : Activity() {
         // 4. YES_NAME Whitelist
         val cardYesName = createCard()
         cardYesName.addView(TextView(this).apply {
-            text = "✅ YES_NAME (Whitelist Contacts):"
+            text = "👤 YES_NAME:"
             setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
         })
         editYesName = EditText(this).apply {
             setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
-            setHint("Name 1, Name 2 (empty = reply to all)")
+            setHint("Sơn, Bắc Sơn")
             setText(prefs.getString("yes_name", ""))
             setPadding(40, 10, 40, 30); minLines = 2; background = null
         }
@@ -463,12 +464,12 @@ class MainActivity : Activity() {
         // 5. NO_NAME Blacklist
         val cardNoName = createCard()
         cardNoName.addView(TextView(this).apply {
-            text = "🚫 NO_NAME (Blacklist Contacts):"
+            text = "🚫 NO_NAME:"
             setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
         })
         editNoName = EditText(this).apply {
             setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
-            setHint("Spam, Telemarketer, Unknown...")
+            setHint("Sếp, Vay Tiền")
             setText(prefs.getString("no_name", ""))
             setPadding(40, 10, 40, 30); minLines = 2; background = null
         }
@@ -487,9 +488,9 @@ class MainActivity : Activity() {
         renderTimeRanges()
 
         // 7. Busy Message
-        val defaultBusyMsg = "Sorry, I am currently busy and cannot reply immediately!\nYou can leave a message or reach me at:\n- YOUR NAME\n- Phone: YOUR PHONE\n- Email: YOUR EMAIL\n\n(Automated reply)"
+        val defaultBusyMsg = "Xin lỗi, tôi đang bận có gì liên hệ lại sau!\nBạn có thể liên hệ với tôi theo:\n- Nguyễn Bắc Sơn\n- Phone: +84 34 743 2736\n- Gmail: bacson20062007@gmail.com\n- Website: nguyenbacson.io.vn\n\n(Đây là Bot tự động trả lời)"
         val cardMsg = createCard()
-        cardMsg.addView(TextView(this).apply { text = "📝 BUSY MESSAGE (CHATBOT):"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10) })
+        cardMsg.addView(TextView(this).apply { text = "📝 CHATBOT:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10) })
         editBusyMsg = EditText(this).apply { setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY); setText(prefs.getString("busy_msg", defaultBusyMsg)); setPadding(40, 10, 40, 30); minLines = 3; background = null }
         cardMsg.addView(editBusyMsg)
         tab2Layout.addView(cardMsg)
@@ -497,10 +498,13 @@ class MainActivity : Activity() {
         // 8. AI Prompt
         val cardPrompt = createCard()
         cardPrompt.addView(TextView(this).apply {
-            text = "🧠 AI PERSONALITY (PROMPT):"
+            text = "🧠 AI PROMPT:"
             setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
         })
-        val defaultPrompt = "You are a friendly and helpful assistant. Reply naturally and casually in 1 short sentence. Never reveal that you are an AI. Do not use markdown."
+        val defaultPrompt = "Bạn là Sơn, sinh viên 19 tuổi, đang nhắn tin với bạn bè thân thiết. " +
+            "Trả lời bằng tiếng Việt, cực kỳ ngắn gọn (1 câu), tự nhiên, thân mật. " +
+            "Xưng \"t\" hoặc \"tui\", gọi bạn là \"m\" hoặc \"ông/bà\". " +
+            "KHÔNG dùng các câu xã giao kiểu trợ lý ảo. Không xưng là AI. Không dùng markdown."
         editPrompt = EditText(this).apply {
             setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
             setText(prefs.getString("ai_prompt", defaultPrompt))

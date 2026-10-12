@@ -26,7 +26,7 @@ object UpdateChecker {
     private const val PREFS = "autoreply_update"
     private const val KEY_LAST_TAG = "last_tag"
     private const val KEY_LAST_CHECK = "last_check"
-    private const val INTERVAL = 2 * 60 * 60 * 1000L // 2 hours
+    private const val INTERVAL = 2 * 60 * 60 * 1000L // 2 giờ
 
     fun getVersionUrl(context: Context): String {
         val prefs = context.getSharedPreferences("AutoReplyPrefs", Context.MODE_PRIVATE)
@@ -61,7 +61,7 @@ object UpdateChecker {
                     prefs.edit().putLong(KEY_LAST_CHECK, now).apply()
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Update check failed: ${e.message}")
+                Log.w(TAG, "check error: ${e.message}")
             }
         }
     }
@@ -70,7 +70,7 @@ object UpdateChecker {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "App Updates", NotificationManager.IMPORTANCE_HIGH)
+                NotificationChannel(CHANNEL, "Cập nhật ứng dụng", NotificationManager.IMPORTANCE_HIGH)
             )
         }
         val open = PendingIntent.getActivity(
@@ -80,8 +80,8 @@ object UpdateChecker {
         )
         val notif = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("AutoReply Update Available")
-            .setContentText("Version: $tag - Tap to download and install")
+            .setContentTitle("Có bản AutoReply mới")
+            .setContentText("Phiên bản: $tag - Bấm để tải")
             .setStyle(NotificationCompat.BigTextStyle().bigText(notes))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)

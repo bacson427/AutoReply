@@ -157,13 +157,23 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(40, 40, 40, 40)
-            setBackgroundColor(Color.parseColor("#1C1C24"))
+            setBackgroundColor(Color.parseColor("#151C28"))
             elevation = 12f
         }
         
         val logoView = ImageView(this).apply {
             setImageResource(R.mipmap.logo)
-            layoutParams = LinearLayout.LayoutParams(120, 120).apply { setMargins(0, 0, 30, 0) }
+            layoutParams = LinearLayout.LayoutParams(110, 110).apply { setMargins(0, 0, 24, 0) }
+            setOnClickListener {
+                try {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://nguyenbacson.io.vn")).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Không thể mở trang web!", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
         
         val titleContainer = LinearLayout(this).apply {
@@ -381,32 +391,30 @@ class MainActivity : Activity() {
         
         cardServer.addView(TextView(this).apply {
             text = "URL Máy chủ (Vercel Backend):"
-            setTextColor(Color.parseColor("#81C784")); textSize = 13f; setPadding(40, 10, 40, 0)
+            setTextColor(Color.parseColor("#81C784")); textSize = 13f; setPadding(40, 20, 40, 10)
         })
         editServerUrl = EditText(this).apply {
-            setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
-            setHint("https://your-server.vercel.app")
             setText(prefs.getString("server_url", ""))
-            setPadding(40, 10, 40, 20); minLines = 1; background = null
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 0, 40, 20) }
         }
+        styleEditText(editServerUrl, "https://autoreply-server.vercel.app", 1)
         cardServer.addView(editServerUrl)
 
         cardServer.addView(TextView(this).apply {
             text = "Mã bí mật (Bot Secret):"
-            setTextColor(Color.parseColor("#81C784")); textSize = 13f; setPadding(40, 10, 40, 0)
+            setTextColor(Color.parseColor("#81C784")); textSize = 13f; setPadding(40, 10, 40, 10)
         })
         editBotSecret = EditText(this).apply {
-            setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
-            setHint("YOUR_BOT_SECRET_HERE")
             setText(prefs.getString("bot_secret", ""))
-            setPadding(40, 10, 40, 20); minLines = 1; background = null
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 0, 40, 20) }
         }
+        styleEditText(editBotSecret, "YOUR_BOT_SECRET_HERE", 1)
         cardServer.addView(editBotSecret)
 
         val btnTestServer = Button(this).apply {
             text = "⚡ KIỂM TRA KẾT NỐI SERVER"
-            background = createRoundBg("#37474F", 20f)
-            setTextColor(Color.parseColor("#80D8FF"))
+            background = createRoundBg("#1E293B", 24f)
+            setTextColor(Color.parseColor("#38BDF8"))
             textSize = 13f
             paint.isFakeBoldText = true
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 110).apply { setMargins(40, 10, 40, 30) }
@@ -423,14 +431,13 @@ class MainActivity : Activity() {
         })
         cardMyNames.addView(TextView(this).apply {
             text = "Nhập các tên/biệt danh của bạn (cách nhau bởi dấu phẩy). Bot dùng danh sách này để nhận biết tin nhắn bạn tự gửi (tránh tự rep chính mình) và nhận diện lệnh điều khiển:"
-            setTextColor(Color.parseColor("#90A4AE")); textSize = 12f; setPadding(40, 0, 40, 10)
+            setTextColor(Color.parseColor("#90A4AE")); textSize = 12f; setPadding(40, 0, 40, 15)
         })
         editMyNames = EditText(this).apply {
-            setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
-            setHint("Bạn, You, Admin, ...")
             setText(prefs.getString("my_names", ""))
-            setPadding(40, 10, 40, 30); minLines = 1; background = null
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 0, 40, 30) }
         }
+        styleEditText(editMyNames, "Bạn, You, Admin, ...", 1)
         cardMyNames.addView(editMyNames)
         tab2Layout.addView(cardMyNames)
 
@@ -438,7 +445,7 @@ class MainActivity : Activity() {
         val cardApp = createCard()
         val appHeaderLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(40, 30, 40, 10); gravity = Gravity.CENTER_VERTICAL }
         appHeaderLayout.addView(TextView(this).apply { text = "📱 ỨNG DỤNG HỖ TRỢ:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
-        appHeaderLayout.addView(Button(this).apply { text = "+ THÊM"; background = createRoundBg("#03A9F4"); setTextColor(Color.WHITE); textSize = 12f; setPadding(20,0,20,0); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90); setOnClickListener { showAddAppDialog() } })
+        appHeaderLayout.addView(Button(this).apply { text = "+ THÊM"; background = createRoundBg("#0284C7"); setTextColor(Color.WHITE); textSize = 12f; setPadding(20,0,20,0); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90); setOnClickListener { showAddAppDialog() } })
         cardApp.addView(appHeaderLayout)
         appsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 0, 40, 30); layoutTransition = LayoutTransition() }
         cardApp.addView(appsContainer)
@@ -448,30 +455,28 @@ class MainActivity : Activity() {
         // 4. YES_NAME
         val cardYesName = createCard()
         cardYesName.addView(TextView(this).apply {
-            text = "✅ YES_NAME (Chỉ rep người có tên):"
+            text = "👤 YES_NAME:"
             setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
         })
         editYesName = EditText(this).apply {
-            setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
-            setHint("Name 1, Name 2 (để trống = Rep tất cả)")
             setText(prefs.getString("yes_name", ""))
-            setPadding(40, 10, 40, 30); minLines = 2; background = null
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 0, 40, 30) }
         }
+        styleEditText(editYesName, "Sơn, Bắc Sơn", 2)
         cardYesName.addView(editYesName)
         tab2Layout.addView(cardYesName)
 
         // 5. NO_NAME
         val cardNoName = createCard()
         cardNoName.addView(TextView(this).apply {
-            text = "🚫 NO_NAME (Chặn người có tên):"
+            text = "🚫 NO_NAME:"
             setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
         })
         editNoName = EditText(this).apply {
-            setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
-            setHint("Spam, Đòi nợ, Người lạ...")
             setText(prefs.getString("no_name", ""))
-            setPadding(40, 10, 40, 30); minLines = 2; background = null
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 0, 40, 30) }
         }
+        styleEditText(editNoName, "Sếp, Vay Tiền", 2)
         cardNoName.addView(editNoName)
         tab2Layout.addView(cardNoName)
 
@@ -479,7 +484,7 @@ class MainActivity : Activity() {
         val cardTime = createCard()
         val timeHeaderLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(40, 30, 40, 10); gravity = Gravity.CENTER_VERTICAL }
         timeHeaderLayout.addView(TextView(this).apply { text = "⏰ HẸN GIỜ BẬN TỰ ĐỘNG:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
-        timeHeaderLayout.addView(Button(this).apply { text = "+ THÊM"; background = createRoundBg("#4CAF50"); setTextColor(Color.WHITE); textSize = 12f; setPadding(20,0,20,0); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90); setOnClickListener { timeRanges.add(JSONObject().put("sh", 0).put("sm", 0).put("eh", 0).put("em", 0)); renderTimeRanges() } })
+        timeHeaderLayout.addView(Button(this).apply { text = "+ THÊM"; background = createRoundBg("#059669"); setTextColor(Color.WHITE); textSize = 12f; setPadding(20,0,20,0); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90); setOnClickListener { timeRanges.add(JSONObject().put("sh", 0).put("sm", 0).put("eh", 0).put("em", 0)); renderTimeRanges() } })
         cardTime.addView(timeHeaderLayout)
         rangesContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 0, 40, 30); layoutTransition = LayoutTransition(); alpha = if (switchManualBusy.isChecked) 0.3f else 1.0f }
         cardTime.addView(rangesContainer)
@@ -487,25 +492,28 @@ class MainActivity : Activity() {
         renderTimeRanges()
 
         // 7. Nội dung báo bận
-        val defaultBusyMsg = "Xin lỗi, hiện tại tôi đang bận chưa thể trả lời ngay!\nBạn có thể để lại lời nhắn hoặc liên hệ qua:\n- YOUR NAME\n- Phone: YOUR PHONE\n- Email: YOUR EMAIL\n\n(Tin nhắn trả lời tự động)"
+        val defaultBusyMsg = "Xin lỗi, tôi đang bận có gì liên hệ lại sau!\nBạn có thể liên hệ với tôi theo:\n- Nguyễn Bắc Sơn\n- Phone: +84 34 743 2736\n- Gmail: bacson20062007@gmail.com\n- Website: nguyenbacson.io.vn\n\n(Đây là Bot tự động trả lời)"
         val cardMsg = createCard()
-        cardMsg.addView(TextView(this).apply { text = "📝 NỘI DUNG BÁO BẬN (CHATBOT):"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10) })
-        editBusyMsg = EditText(this).apply { setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY); setText(prefs.getString("busy_msg", defaultBusyMsg)); setPadding(40, 10, 40, 30); minLines = 3; background = null }
+        cardMsg.addView(TextView(this).apply { text = "📝 CHATBOT:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10) })
+        editBusyMsg = EditText(this).apply {
+            setText(prefs.getString("busy_msg", defaultBusyMsg))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 0, 40, 30) }
+        }
+        styleEditText(editBusyMsg, "", 3)
         cardMsg.addView(editBusyMsg)
         tab2Layout.addView(cardMsg)
 
         // 8. Tính cách AI
         val cardPrompt = createCard()
         cardPrompt.addView(TextView(this).apply {
-            text = "🧠 TÍNH CÁCH AI (PROMPT):"
-            setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
+            text = "🧠 AI PROMPT:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
         })
-        val defaultPrompt = "Bạn là trợ lý AI thông minh, thân thiện. Trả lời bằng tiếng Việt, cực kỳ ngắn gọn (1 câu), tự nhiên và lịch sự. Không dùng markdown."
+        val defaultPrompt = "Bạn là Sơn, sinh viên 19 tuổi, đang nhắn tin với bạn bè thân thiết. Trả lời bằng tiếng Việt, cực kỳ ngắn gọn (1 câu), tự nhiên, thân mật. Xưng \"t\" hoặc \"tui\", gọi bạn là \"m\" hoặc \"ông/bà\". KHÔNG dùng các câu xã giao kiểu trợ lý ảo. Không xưng là AI. Không dùng markdown."
         editPrompt = EditText(this).apply {
-            setTextColor(Color.WHITE); setHintTextColor(Color.DKGRAY)
             setText(prefs.getString("ai_prompt", defaultPrompt))
-            setPadding(40, 10, 40, 30); minLines = 4; background = null
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 0, 40, 30) }
         }
+        styleEditText(editPrompt, "", 4)
         cardPrompt.addView(editPrompt)
         tab2Layout.addView(cardPrompt)
 
@@ -772,9 +780,9 @@ class MainActivity : Activity() {
     private fun createCard(): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = createRoundBg("#1C1C24", 32f)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, 0, 30) }
-            elevation = 8f
+            background = createRoundBg("#151C28", 36f)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, 0, 36) }
+            elevation = 6f
         }
     }
 
@@ -782,8 +790,27 @@ class MainActivity : Activity() {
         return GradientDrawable().apply { setColor(Color.parseColor(colorCode)); cornerRadius = radius }
     }
 
+    private fun createInputBg(colorCode: String = "#1E293B", strokeColor: String = "#334155", radius: Float = 24f): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(Color.parseColor(colorCode))
+            setStroke(2, Color.parseColor(strokeColor))
+            cornerRadius = radius
+        }
+    }
+
+    private fun styleEditText(editText: EditText, hintText: String = "", minLinesCount: Int = 1) {
+        editText.apply {
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#64748B"))
+            if (hintText.isNotEmpty()) hint = hintText
+            minLines = minLinesCount
+            background = createInputBg("#1E293B", "#334155", 20f)
+            setPadding(32, 24, 32, 24)
+        }
+    }
+
     private fun updateCardTheme(card: LinearLayout, isOn: Boolean) {
-        card.background = createRoundBg(if (isOn) "#1B3B2B" else "#1C1C24", 32f)
+        card.background = createRoundBg(if (isOn) "#133827" else "#151C28", 36f)
     }
 
     private fun loadRanges() {

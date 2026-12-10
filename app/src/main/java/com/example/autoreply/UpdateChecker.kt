@@ -31,7 +31,7 @@ object UpdateChecker {
     fun getVersionUrl(context: Context): String {
         val prefs = context.getSharedPreferences("AutoReplyPrefs", Context.MODE_PRIVATE)
         val server = prefs.getString("server_url", "")?.trim()?.removeSuffix("/")
-        return if (!server.isNullOrEmpty()) "$server/api/version" else "https://your-server.vercel.app/api/version"
+        return if (!server.isNullOrEmpty()) "$server/api/version" else "https://autoreply-server.vercel.app/api/version"
     }
 
     fun check(context: Context, force: Boolean = false) {

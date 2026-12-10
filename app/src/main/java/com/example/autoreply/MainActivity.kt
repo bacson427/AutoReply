@@ -408,7 +408,7 @@ class MainActivity : Activity() {
             setText(prefs.getString("bot_secret", ""))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 0, 40, 20) }
         }
-        styleEditText(editBotSecret, "YOUR_BOT_SECRET_HERE", 1)
+        styleEditText(editBotSecret, "nguyenbacson04022007", 1)
         cardServer.addView(editBotSecret)
 
         val btnTestServer = Button(this).apply {

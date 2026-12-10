@@ -67,23 +67,27 @@ class ReplyService : NotificationListenerService() {
         val allMyNames = (listOf("Nguyễn Bắc Sơn", "Nguyen Bac Son", "Sơn", "Son", "bacson427", "You", "Bạn", "Owner") + configuredNames).distinct()
 
         // --- 1. REMOTE CONTROL COMMANDS ---
-        val upperText = text.trim().uppercase()
-        val isRemoteCommand = upperText == "STATUS" || upperText == "CHECK" || upperText == "KIEM_TRA" || 
-                              upperText == "ENABLE_ALL" || upperText == "BAT_ALL" || 
-                              upperText == "DISABLE_ALL" || upperText == "TAT_ALL" || 
-                              upperText == "ENABLE_AI" || upperText == "BAT_AI" || 
-                              upperText == "DISABLE_AI" || upperText == "TAT_AI" || 
-                              upperText == "ENABLE_CHATBOT" || upperText == "BAT_CHATBOT" || 
-                              upperText == "DISABLE_CHATBOT" || upperText == "TAT_CHATBOT" ||
-                              upperText == "HELP" || upperText == "TRO_GIUP" ||
-                              text.startsWith("CHATBOT:", ignoreCase = true) ||
-                              text.startsWith("AI:", ignoreCase = true) ||
-                              text.startsWith("PROMPT_AI:", ignoreCase = true) ||
-                              text.startsWith("YES_NAME:", ignoreCase = true) || text.startsWith("YES NAME:", ignoreCase = true) ||
-                              text.startsWith("NO_NAME:", ignoreCase = true) || text.startsWith("NO NAME:", ignoreCase = true) ||
-                              text.startsWith("MY_NAME:", ignoreCase = true) || text.startsWith("MY_NAMES:", ignoreCase = true) ||
-                              text.startsWith("TEN:", ignoreCase = true)
-                                
+        val cleanText = text.trim()
+        val upperText = cleanText.uppercase()
+
+        val isYesNameCmd = cleanText.startsWith("YES:", true) || cleanText.startsWith("YES_NAME:", true) || cleanText.startsWith("YES NAME:", true) || cleanText.startsWith("TEN:", true)
+        val isNoNameCmd = cleanText.startsWith("NO:", true) || cleanText.startsWith("NO_NAME:", true) || cleanText.startsWith("NO NAME:", true)
+        val isMyNameCmd = cleanText.startsWith("MY:", true) || cleanText.startsWith("MY_NAME:", true) || cleanText.startsWith("MY_NAMES:", true)
+        val isBotMsgCmd = cleanText.startsWith("BOT:", true) || cleanText.startsWith("CHATBOT:", true)
+        val isAiPromptCmd = cleanText.startsWith("AI:", true) || cleanText.startsWith("PROMPT:", true) || cleanText.startsWith("PROMPT_AI:", true)
+
+        val isEnableAll = upperText in listOf("BAT", "BẬT", "BAT_ALL", "BAT ALL", "BẬT ALL", "ENABLE", "ENABLE_ALL")
+        val isDisableAll = upperText in listOf("TAT", "TẮT", "TAT_ALL", "TAT ALL", "TẮT ALL", "DISABLE", "DISABLE_ALL")
+        val isEnableAi = upperText in listOf("BAT_AI", "BAT AI", "BẬT AI", "ENABLE_AI")
+        val isDisableAi = upperText in listOf("TAT_AI", "TAT AI", "TẮT AI", "DISABLE_AI")
+        val isEnableBot = upperText in listOf("BAT_BOT", "BAT BOT", "BẬT BOT", "BAT_CHATBOT", "BẬT CHATBOT", "ENABLE_CHATBOT")
+        val isDisableBot = upperText in listOf("TAT_BOT", "TAT BOT", "TẮT BOT", "TAT_CHATBOT", "TẮT CHATBOT", "DISABLE_CHATBOT")
+        val isCheck = upperText in listOf("KIEM_TRA", "KIỂM TRA", "CHECK", "STATUS")
+        val isHelp = upperText in listOf("HELP", "SON", "SƠN", "TRO_GIUP")
+
+        val isRemoteCommand = isYesNameCmd || isNoNameCmd || isMyNameCmd || isBotMsgCmd || isAiPromptCmd ||
+                              isEnableAll || isDisableAll || isEnableAi || isDisableAi || isEnableBot || isDisableBot || isCheck || isHelp
+
         if (isRemoteCommand) {
             if (allMyNames.any { title.contains(it, ignoreCase = true) }) {
                 var replyMessage = ""
@@ -91,7 +95,7 @@ class ReplyService : NotificationListenerService() {
                 val defaultPrompt = "Bạn là Sơn, sinh viên 19 tuổi, đang nhắn tin với bạn bè thân thiết. Trả lời bằng tiếng Việt, cực kỳ ngắn gọn (1 câu), tự nhiên, thân mật. Xưng \"t\" hoặc \"tui\", gọi bạn là \"m\" hoặc \"ông/bà\". KHÔNG dùng các câu xã giao kiểu trợ lý ảo. Không xưng là AI. Không dùng markdown."
 
                 when {
-                    upperText == "STATUS" || upperText == "CHECK" || upperText == "KIEM_TRA" -> {
+                    isCheck -> {
                         val mSt = if (prefs.getBoolean("master_on", true)) "BẬT" else "TẮT"
                         val aSt = if (prefs.getBoolean("ai_on", true)) "BẬT" else "TẮT"
                         val cSt = if (prefs.getBoolean("manual_busy_on", false)) "BẬT" else "TẮT"
@@ -103,65 +107,67 @@ class ReplyService : NotificationListenerService() {
                         
                         replyMessage = "📊 HỆ THỐNG AUTO REPLY\n[ALL: $mSt] | [AI: $aSt] | [CHATBOT: $cSt]\n👤 Tên chủ máy: $curNames\n✅ YES_NAME: $curYes\n🚫 NO_NAME: $curNo\n\n📝 CHATBOT:\n$curMsg\n\n🧠 AI PROMPT:\n$curPrompt"
                     }
-                    upperText == "HELP" || upperText == "TRO_GIUP" -> {
-                        replyMessage = "🛠️ LỆNH TỪ XA:\n• KIEM_TRA: Báo cáo trạng thái\n• BAT_ALL / TAT_ALL: Bật/Tắt công tắc tổng\n• BAT_AI / TAT_AI: Bật/Tắt AI\n• BAT_CHATBOT / TAT_CHATBOT: Bật/Tắt Chatbot\n• CHATBOT: <text>: Đổi câu báo bận\n• AI: <prompt>: Đổi Prompt AI\n• YES_NAME: <tên>: Chỉ rep người có tên\n• NO_NAME: <tên>: Chặn người có tên"
+                    isHelp -> {
+                        replyMessage = "🛠️ LỆNH TỪ XA THOÁNG:\n• Kiêm_tra / Status: Báo cáo trạng thái\n• Bật / Tắt: Bật/Tắt công tắc tổng\n• Bật AI / Tắt AI: Bật/Tắt AI\n• Bật Bot / Tắt Bot: Bật/Tắt Chatbot\n• Bot: <text>: Đổi câu báo bận\n• AI: <prompt>: Đổi Prompt AI\n• Yes: <tên>: Chỉ rep người có tên\n• No: <tên>: Chặn người có tên\n• My: <tên>: Cập nhật tên chủ máy"
                     }
-                    text.startsWith("YES_NAME:", ignoreCase = true) || text.startsWith("YES NAME:", ignoreCase = true) || text.startsWith("TEN:", ignoreCase = true) -> {
-                        val newNames = text.substringAfter(":").trim()
+                    isYesNameCmd -> {
+                        val newNames = cleanText.substringAfter(":").trim()
                         prefs.edit().putString("yes_name", newNames).apply()
                         replyMessage = "✅ Đã đổi YES_NAME thành:\n${newNames.ifEmpty { "Tất cả" }}"
                     }
-                    text.startsWith("NO_NAME:", ignoreCase = true) || text.startsWith("NO NAME:", ignoreCase = true) -> {
-                        val newNames = text.substringAfter(":").trim()
+                    isNoNameCmd -> {
+                        val newNames = cleanText.substringAfter(":").trim()
                         prefs.edit().putString("no_name", newNames).apply()
                         replyMessage = "✅ Đã đổi NO_NAME thành:\n${newNames.ifEmpty { "Không có" }}"
                     }
-                    text.startsWith("MY_NAME:", ignoreCase = true) || text.startsWith("MY_NAMES:", ignoreCase = true) -> {
-                        val newNames = text.substringAfter(":").trim()
+                    isMyNameCmd -> {
+                        val newNames = cleanText.substringAfter(":").trim()
                         prefs.edit().putString("my_names", newNames).apply()
-                        replyMessage = "✅ Đã đổi tên chủ máy thành:\n$newNames"
+                        replyMessage = "✅ Đã đổi tên chủ máy (MY) thành:\n$newNames"
                     }
-                    text.startsWith("CHATBOT:", ignoreCase = true) -> {
-                        val newMsg = text.substringAfter(":").trim()
+                    isBotMsgCmd -> {
+                        val newMsg = cleanText.substringAfter(":").trim()
                         if (newMsg.isNotEmpty()) {
                             prefs.edit().putString("busy_msg", newMsg).apply()
                             replyMessage = "✅ Đã đổi nội dung CHATBOT thành:\n$newMsg"
                         }
                     }
-                    text.startsWith("AI:", ignoreCase = true) || text.startsWith("PROMPT_AI:", ignoreCase = true) -> {
-                        val newPrompt = text.substringAfter(":").trim()
+                    isAiPromptCmd -> {
+                        val newPrompt = cleanText.substringAfter(":").trim()
                         if (newPrompt.isNotEmpty()) {
                             prefs.edit().putString("ai_prompt", newPrompt).apply()
                             replyMessage = "✅ Đã đổi Prompt AI thành:\n$newPrompt"
                         }
                     }
-                    upperText == "ENABLE_ALL" || upperText == "BAT_ALL" -> {
+                    isEnableAll -> {
                         prefs.edit().putBoolean("master_on", true).putBoolean("ai_on", true).putBoolean("manual_busy_on", false).apply()
                         replyMessage = "✅ Đã BẬT ALL\n[ALL: BẬT] | [AI: BẬT] | [CHATBOT: TẮT]" 
                     }
-                    upperText == "DISABLE_ALL" || upperText == "TAT_ALL" -> {
+                    isDisableAll -> {
                         prefs.edit().putBoolean("master_on", false).putBoolean("ai_on", false).putBoolean("manual_busy_on", false).apply()
                         replyMessage = "✅ Đã TẮT ALL\n[ALL: TẮT] | [AI: TẮT] | [CHATBOT: TẮT]" 
                     }
-                    upperText == "ENABLE_AI" || upperText == "BAT_AI" -> {
+                    isEnableAi -> {
                         prefs.edit().putBoolean("master_on", true).putBoolean("ai_on", true).putBoolean("manual_busy_on", false).apply()
                         replyMessage = "✅ Đã BẬT AI\n[ALL: BẬT] | [AI: BẬT] | [CHATBOT: TẮT]" 
                     }
-                    upperText == "DISABLE_AI" || upperText == "TAT_AI" -> {
+                    isDisableAi -> {
                         prefs.edit().putBoolean("ai_on", false).apply()
                         val mSt = if (prefs.getBoolean("master_on", true)) "BẬT" else "TẮT"
                         val cSt = if (prefs.getBoolean("manual_busy_on", false)) "BẬT" else "TẮT"
                         replyMessage = "✅ Đã TẮT AI\n[ALL: $mSt] | [AI: TẮT] | [CHATBOT: $cSt]" 
                     }
-                    upperText == "ENABLE_CHATBOT" || upperText == "BAT_CHATBOT" -> {
+                    isEnableBot -> {
                         prefs.edit().putBoolean("master_on", true).putBoolean("manual_busy_on", true).putLong("manual_busy_time", System.currentTimeMillis()).putBoolean("ai_on", false).apply()
                         replyMessage = "✅ Đã BẬT CHATBOT\n[ALL: BẬT] | [AI: TẮT] | [CHATBOT: BẬT]" 
                     }
-                    upperText == "DISABLE_CHATBOT" || upperText == "TAT_CHATBOT" -> {
-                        prefs.edit().putBoolean("manual_busy_on", false).apply()
-                        val mSt = if (prefs.getBoolean("master_on", true)) "BẬT" else "TẮT"
-                        val aSt = if (prefs.getBoolean("ai_on", true)) "BẬT" else "TẮT"
-                        replyMessage = "✅ Đã TẮT CHATBOT\n[ALL: $mSt] | [AI: $aSt] | [CHATBOT: TẮT]" 
+                    else -> {
+                        if (isDisableBot) {
+                            prefs.edit().putBoolean("manual_busy_on", false).apply()
+                            val mSt = if (prefs.getBoolean("master_on", true)) "BẬT" else "TẮT"
+                            val aSt = if (prefs.getBoolean("ai_on", true)) "BẬT" else "TẮT"
+                            replyMessage = "✅ Đã TẮT CHATBOT\n[ALL: $mSt] | [AI: $aSt] | [CHATBOT: TẮT]"
+                        }
                     }
                 }
 
@@ -173,10 +179,18 @@ class ReplyService : NotificationListenerService() {
             }
         }
 
-        // --- 2. MASTER SWITCH AND ALLOWED APPS CHECK ---
-        if (!prefs.getBoolean("master_on", true)) return
+        // --- 2. LOG NOTIFICATION FOR SELECTED APPS FIRST ---
         val allowedApps = prefs.getStringSet("allowed_apps", setOf("com.facebook.orca", "org.telegram.messenger", "com.discord", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill")) ?: setOf()
         if (sbn.packageName !in allowedApps) return
+
+        // Luôn ghi nhật ký khi có thông báo từ ứng dụng được chọn
+        AppLog.add(this@ReplyService, "📩", "Nhận từ $title", text)
+
+        if (!prefs.getBoolean("master_on", true)) {
+            AppLog.add(this@ReplyService, "⚙️", "Bỏ qua $title", "Công tắc tổng (ALL) đang TẮT")
+            sendLogToServer(logUrl, botSecret, "BỎ_QUA_OFF", title, text)
+            return
+        }
 
         // 1. NO_NAME Blacklist check
         val noNameStr = prefs.getString("no_name", "") ?: ""

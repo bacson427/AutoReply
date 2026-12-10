@@ -152,11 +152,16 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.parseColor("#0F0F13"))
         }
 
+        val statusBarHeight = try {
+            val resourceId = resources.getIdentifier("status_bar_height", "dimen", "android")
+            if (resourceId > 0) resources.getDimensionPixelSize(resourceId) else 80
+        } catch (e: Exception) { 80 }
+
         // --- HEADER ---
         val headerLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(40, 40, 40, 40)
+            setPadding(40, statusBarHeight + 20, 40, 30)
             setBackgroundColor(Color.parseColor("#151C28"))
             elevation = 12f
         }
@@ -182,8 +187,8 @@ class MainActivity : Activity() {
         }
         
         val titleView = TextView(this).apply {
-            text = "AUTOREPLY OSS"
-            textSize = 16f
+            text = "AUTO REPLY NGUYỄN BẮC SƠN"
+            textSize = 15f
             setTextColor(Color.parseColor("#4CAF50"))
             paint.isFakeBoldText = true
         }
@@ -344,30 +349,61 @@ class MainActivity : Activity() {
             }
         }
 
-        // Bảng tra cứu Lệnh Từ Xa
+        // Bảng tra cứu Lệnh Từ Xa (Thu gọn / Mở rộng)
         val cardRemoteCommands = createCard()
-        cardRemoteCommands.addView(TextView(this).apply {
-            text = "🛠️ LỆNH TỪ XA (Remote Commands):"
-            setTextColor(Color.WHITE); textSize = 15f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
-        })
-        cardRemoteCommands.addView(TextView(this).apply {
+        val commandsHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(40, 30, 40, 30)
+            isClickable = true
+        }
+
+        val tvCommandsTitle = TextView(this).apply {
+            text = "🛠️ LỆNH TỪ XA (Bấm để xem danh sách)"
+            setTextColor(Color.WHITE); textSize = 15f; paint.isFakeBoldText = true
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        val tvCommandsArrow = TextView(this).apply {
+            text = "▶"
+            setTextColor(Color.parseColor("#38BDF8")); textSize = 16f
+        }
+
+        commandsHeader.addView(tvCommandsTitle)
+        commandsHeader.addView(tvCommandsArrow)
+
+        val tvCommandsList = TextView(this).apply {
             text = """
-• KIEM_TRA : Báo cáo trạng thái toàn hệ thống
-• BAT_ALL / TAT_ALL : Bật/Tắt công tắc tổng
-• BAT_AI / TAT_AI : Bật/Tắt AI
-• BAT_CHATBOT / TAT_CHATBOT : Bật/Tắt Chatbot báo bận
-• CHATBOT: <nội dung> : Đổi nội dung tin nhắn Chatbot
+• Bật / Tắt : Bật/Tắt công tắc tổng (ALL)
+• Bật AI / Tắt AI : Bật/Tắt AI tự động rep
+• Bật Bot / Tắt Bot : Bật/Tắt Chatbot báo bận
+• Kiem_tra / Status : Báo cáo trạng thái hệ thống
+• Bot: <nội dung> : Đổi nội dung tin nhắn Chatbot
 • AI: <prompt> : Đổi prompt tính cách AI
-• YES_NAME: <tên> : Chỉ rep người có tên (để trống để xóa)
-• NO_NAME: <tên> : Chặn người có tên (để trống để xóa)
-• MY_NAME: <tên> : Cập nhật tên nhận diện của bạn
-• HELP : Xem lại danh sách lệnh
+• Yes: <tên> : Chỉ rep người có tên (Yes: để xóa)
+• No: <tên> : Chặn không rep người có tên (No: để xóa)
+• My: <tên> : Cập nhật tên nhận diện của bạn
+• Son / Help : Xem danh sách lệnh
             """.trimIndent()
             setTextColor(Color.parseColor("#B0BEC5"))
             textSize = 12f
             setPadding(40, 0, 40, 30)
             setLineSpacing(8f, 1f)
-        })
+            visibility = View.GONE // Thu gọn mặc định cho giao diện thoáng đẹp!
+        }
+
+        commandsHeader.setOnClickListener {
+            if (tvCommandsList.visibility == View.VISIBLE) {
+                tvCommandsList.visibility = View.GONE
+                tvCommandsArrow.text = "▶"
+            } else {
+                tvCommandsList.visibility = View.VISIBLE
+                tvCommandsArrow.text = "▼"
+            }
+        }
+
+        cardRemoteCommands.addView(commandsHeader)
+        cardRemoteCommands.addView(tvCommandsList)
         tab1Layout.addView(cardRemoteCommands)
 
         scrollTab1.addView(tab1Layout)

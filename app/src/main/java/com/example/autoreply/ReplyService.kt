@@ -39,6 +39,21 @@ class ReplyService : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val client = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
 
+    private fun getAppName(pkg: String): String {
+        return try {
+            val info = packageManager.getApplicationInfo(pkg, 0)
+            packageManager.getApplicationLabel(info).toString()
+        } catch (e: Exception) {
+            when (pkg) {
+                "com.facebook.orca" -> "Messenger"
+                "org.telegram.messenger" -> "Telegram"
+                "com.discord" -> "Discord"
+                "com.zhiliaoapp.musically", "com.ss.android.ugc.trill" -> "TikTok"
+                else -> pkg
+            }
+        }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val prefs = getSharedPreferences("AutoReplyPrefs", Context.MODE_PRIVATE)
 
@@ -172,22 +187,23 @@ class ReplyService : NotificationListenerService() {
                 }
 
                 if (replyMessage.isNotEmpty()) {
-                    AppLog.add(this@ReplyService, "🛠️", "LỆNH TỪ XA", text)
+                    val appName = getAppName(sbn.packageName)
+                    AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "LỆNH TỪ XA", true, replyMessage)
                     if (action != null) sendReply(action, replyMessage)
                     return
                 }
             }
         }
 
-        // --- 2. LOG NOTIFICATION FOR SELECTED APPS FIRST ---
+        // --- 2. MASTER SWITCH AND ALLOWED APPS CHECK ---
         val allowedApps = prefs.getStringSet("allowed_apps", setOf("com.facebook.orca", "org.telegram.messenger", "com.discord", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill")) ?: setOf()
         if (sbn.packageName !in allowedApps) return
 
-        // Luôn ghi nhật ký khi có thông báo từ ứng dụng được chọn
-        AppLog.add(this@ReplyService, "📩", "Nhận từ $title", text)
+        val appName = getAppName(sbn.packageName)
 
+        // CHẠY TRƯỚC CẢ MASTER SWITCH: Luôn lưu nhật ký thông báo của các ứng dụng được chọn!
         if (!prefs.getBoolean("master_on", true)) {
-            AppLog.add(this@ReplyService, "⚙️", "Bỏ qua $title", "Công tắc tổng (ALL) đang TẮT")
+            AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "KHÔNG TRẢ LỜI (Master TẮT)", false)
             sendLogToServer(logUrl, botSecret, "BỎ_QUA_OFF", title, text)
             return
         }
@@ -197,7 +213,7 @@ class ReplyService : NotificationListenerService() {
         if (noNameStr.isNotBlank()) {
             val keywords = noNameStr.split(",").map { it.trim() }.filter { it.isNotEmpty() }
             if (keywords.any { kw -> title.contains(kw, ignoreCase = true) }) {
-                AppLog.add(this@ReplyService, "🚫", "NO_NAME Chặn", "$title - $text")
+                AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "KHÔNG TRẢ LỜI (NO_NAME Chặn)", false)
                 sendLogToServer(logUrl, botSecret, "CHẶN_NO_NAME", title, text)
                 return
             }
@@ -208,7 +224,7 @@ class ReplyService : NotificationListenerService() {
         if (yesNameStr.isNotBlank()) {
             val keywords = yesNameStr.split(",").map { it.trim() }.filter { it.isNotEmpty() }
             if (!keywords.any { kw -> title.contains(kw, ignoreCase = true) }) {
-                AppLog.add(this@ReplyService, "⚙️", "YES_NAME Bỏ qua", "$title - $text")
+                AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "KHÔNG TRẢ LỜI (YES_NAME Bỏ qua)", false)
                 sendLogToServer(logUrl, botSecret, "BỎ_QUA_YES_NAME", title, text)
                 return
             }
@@ -232,6 +248,7 @@ class ReplyService : NotificationListenerService() {
         
         if (ownText != null) {
             if (ownText.isNotEmpty()) {
+                AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, ownText, "TỰ NHẮN", false)
                 scope.launch { sendLogToServer(logUrl, botSecret, "TỰ_NHẮN", title, ownText) }
             }
             return
@@ -277,19 +294,17 @@ class ReplyService : NotificationListenerService() {
             AntiSpamState.lastMsgHashMap[key] = msgHash
         }
 
-        AppLog.add(this@ReplyService, "📩", "Nhận từ $title", text)
-
         scope.launch {
             if (sessionCode == -1) {
                 if (isAiEnabled) {
                     val reply = fetchReply(replyUrl, botSecret, title, text)
                     if (reply != null) {
                         sendReply(action, reply)
-                        AppLog.add(this@ReplyService, "🤖", "Trả lời AI cho $title", reply)
+                        AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "ĐÃ TRẢ LỜI (AI)", true, reply)
                         sendLogToServer(logUrl, botSecret, "BOT_AI", title, text, reply)
                     }
                 } else {
-                    AppLog.add(this@ReplyService, "⚙️", "Bỏ qua $title", "Đang giờ rảnh và đã tắt AI")
+                    AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "KHÔNG TRẢ LỜI (Giờ rảnh)", false)
                     sendLogToServer(logUrl, botSecret, "BỎ_QUA", title, text)
                 }
                 return@launch
@@ -297,7 +312,7 @@ class ReplyService : NotificationListenerService() {
 
             if (customBusyMessage.isNotBlank()) {
                 sendReply(action, customBusyMessage)
-                AppLog.add(this@ReplyService, "🤖", "Báo bận cho $title", customBusyMessage)
+                AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "ĐÃ TRẢ LỜI (CHATBOT)", true, customBusyMessage)
                 sendLogToServer(logUrl, botSecret, "BÁO_BẬN", title, text, customBusyMessage)
             }
         }

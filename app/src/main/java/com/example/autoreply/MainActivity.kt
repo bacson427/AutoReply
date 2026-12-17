@@ -612,15 +612,11 @@ class MainActivity : Activity() {
             isFocusableInTouchMode = true
         }
 
-        // 1. TÊN CỦA BẠN (MY_NAMES)
+        // 1. MY
         val cardMyNames = createCard()
         cardMyNames.addView(TextView(this).apply {
-            text = "👤 TÊN CỦA BẠN (MY_NAMES):"
+            text = "👤 MY:"
             setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
-        })
-        cardMyNames.addView(TextView(this).apply {
-            text = "Nhập các tên/biệt danh của bạn (cách nhau bởi dấu phẩy). Bot dùng danh sách này để nhận biết tin nhắn bạn tự gửi (tránh tự rep chính mình) và nhận diện lệnh điều khiển:"
-            setTextColor(Color.parseColor("#90A4AE")); textSize = 12f; setPadding(40, 0, 40, 15)
         })
         editMyNames = EditText(this).apply {
             setText(prefs.getString("my_names", "Nguyễn Bắc Sơn, Sơn, Son, bacson427"))
@@ -1096,37 +1092,42 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun isRelevantApp(pkg: String, label: String): Boolean {
+        val lowerPkg = pkg.lowercase()
+        if (lowerPkg.contains("cloudflare") || lowerPkg.contains("onedot") || 
+            lowerPkg.contains("calculator") || lowerPkg.contains("setting") || 
+            lowerPkg.contains("keyboard") || lowerPkg.contains("launcher") ||
+            lowerPkg.contains("camera") || lowerPkg.contains("gallery") ||
+            lowerPkg.contains("clock") || lowerPkg.contains("weather")) {
+            return false
+        }
+        return true
+    }
+
     private fun renderApps() {
         appsContainer.removeAllViews()
         val pm = packageManager
         
         scope.launch(Dispatchers.IO) {
             val appList = selectedApps.toList()
-            
+            val labels = mutableListOf<String>()
             for (pkg in appList) {
-                var appName = pkg; var appIcon: Drawable? = null
-                try { val info = pm.getApplicationInfo(pkg, 0); appName = pm.getApplicationLabel(info).toString(); appIcon = pm.getApplicationIcon(info) } catch (e: Exception) {}
-                
-                withContext(Dispatchers.Main) {
-                    val row = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 15, 0, 15) }
-                    val ivIcon = ImageView(this@MainActivity).apply { if (appIcon != null) setImageDrawable(appIcon); layoutParams = LinearLayout.LayoutParams(80, 80).apply { setMargins(0, 0, 20, 0) } }
-                    val tvApp = TextView(this@MainActivity).apply { text = appName; setTextColor(Color.parseColor("#38BDF8")); textSize = 15f; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
-                    val btnDel = Button(this@MainActivity).apply {
-                        text = "XÓA"
-                        setTextColor(Color.WHITE)
-                        textSize = 12f
-                        paint.isFakeBoldText = true
-                        background = createGlassGradient("#DC2626", "#991B1B", 16f)
-                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90)
-                        setOnClickListener { 
-                            selectedApps.remove(pkg)
-                            prefs.edit().putStringSet("allowed_apps", selectedApps).apply()
-                            renderApps()
-                        }
-                    }
-                    row.addView(ivIcon); row.addView(tvApp); row.addView(btnDel)
-                    appsContainer.addView(row)
+                try {
+                    val info = pm.getApplicationInfo(pkg, 0)
+                    labels.add(pm.getApplicationLabel(info).toString())
+                } catch (e: Exception) {
+                    labels.add(pkg)
                 }
+            }
+            
+            withContext(Dispatchers.Main) {
+                val tvSummary = TextView(this@MainActivity).apply {
+                    text = if (labels.isEmpty()) "Chưa chọn ứng dụng nào" else "Đang chọn (${labels.size}): " + labels.joinToString(", ")
+                    setTextColor(Color.parseColor("#38BDF8"))
+                    textSize = 14f
+                    setLineSpacing(4f, 1f)
+                }
+                appsContainer.addView(tvSummary)
             }
         }
     }
@@ -1141,7 +1142,7 @@ class MainActivity : Activity() {
             
             val appData = apps.map { 
                 Triple(it.loadLabel(pm).toString(), it.activityInfo.packageName, it.loadIcon(pm)) 
-            }.sortedBy { it.first.lowercase() }
+            }.filter { isRelevantApp(it.second, it.first) }.sortedBy { it.first.lowercase() }
             
             val tempSelectedApps = mutableSetOf<String>().apply { addAll(selectedApps) }
             

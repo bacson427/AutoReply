@@ -204,25 +204,58 @@ class MainActivity : Activity() {
     private var timeRanges = mutableListOf<JSONObject>()
     private var selectedApps = mutableSetOf<String>()
 
+    private fun createGlassBg(
+        colorHex: String,
+        strokeHex: String = "#30FFFFFF",
+        alpha: Float = 0.75f,
+        radius: Float = 36f
+    ): GradientDrawable {
+        val baseColor = Color.parseColor(colorHex)
+        val alphaColor = Color.argb(
+            (alpha * 255).toInt(),
+            Color.red(baseColor),
+            Color.green(baseColor),
+            Color.blue(baseColor)
+        )
+        val strokeColor = Color.parseColor(strokeHex)
+        return GradientDrawable().apply {
+            setColor(alphaColor)
+            setStroke(2, strokeColor)
+            cornerRadius = radius
+        }
+    }
+
+    private fun createGlassGradient(
+        startHex: String,
+        endHex: String,
+        radius: Float = 36f
+    ): GradientDrawable {
+        val startColor = Color.parseColor(startHex)
+        val endColor = Color.parseColor(endHex)
+        return GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(startColor, endColor)
+        ).apply {
+            cornerRadius = radius
+            setStroke(2, Color.parseColor("#40FFFFFF"))
+        }
+    }
+
     private fun createCard(): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = createRoundBg("#151C28", 36f)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, 0, 36) }
-            elevation = 6f
+            background = createGlassBg("#111827", "#2D3748", 0.7f, 36f)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, 0, 32) }
+            elevation = 12f
         }
     }
 
     private fun createRoundBg(colorCode: String, radius: Float = 24f): GradientDrawable {
-        return GradientDrawable().apply { setColor(Color.parseColor(colorCode)); cornerRadius = radius }
+        return createGlassBg(colorCode, "#40FFFFFF", 0.85f, radius)
     }
 
-    private fun createInputBg(colorCode: String = "#1E293B", strokeColor: String = "#334155", radius: Float = 24f): GradientDrawable {
-        return GradientDrawable().apply {
-            setColor(Color.parseColor(colorCode))
-            setStroke(2, Color.parseColor(strokeColor))
-            cornerRadius = radius
-        }
+    private fun createInputBg(colorCode: String = "#0F172A", strokeColor: String = "#38BDF8", radius: Float = 20f): GradientDrawable {
+        return createGlassBg(colorCode, strokeColor, 0.65f, radius)
     }
 
     private fun styleEditText(editText: EditText, hintText: String = "", minLinesCount: Int = 1) {
@@ -231,13 +264,17 @@ class MainActivity : Activity() {
             setHintTextColor(Color.parseColor("#64748B"))
             if (hintText.isNotEmpty()) hint = hintText
             minLines = minLinesCount
-            background = createInputBg("#1E293B", "#334155", 20f)
+            background = createInputBg("#0F172A", "#38BDF8", 20f)
             setPadding(32, 24, 32, 24)
         }
     }
 
     private fun updateCardTheme(card: LinearLayout, isOn: Boolean) {
-        card.background = createRoundBg(if (isOn) "#133827" else "#151C28", 36f)
+        if (isOn) {
+            card.background = createGlassBg("#064E3B", "#34D399", 0.75f, 36f)
+        } else {
+            card.background = createGlassBg("#111827", "#2D3748", 0.7f, 36f)
+        }
     }
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPrefs, key ->
@@ -277,7 +314,7 @@ class MainActivity : Activity() {
 
         val rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0F0F13"))
+            setBackgroundColor(Color.parseColor("#050811"))
         }
 
         val statusBarHeight = try {
@@ -290,8 +327,8 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(40, statusBarHeight + 20, 40, 30)
-            setBackgroundColor(Color.parseColor("#151C28"))
-            elevation = 12f
+            background = createGlassBg("#0F172A", "#38BDF8", 0.85f, 0f)
+            elevation = 16f
         }
         
         val logoView = ImageView(this).apply {
@@ -343,7 +380,7 @@ class MainActivity : Activity() {
 
         btnUpdateHeader = Button(this).apply {
             text = "CẬP NHẬT"
-            background = createRoundBg("#FF9800", 50f)
+            background = createGlassGradient("#FF9800", "#F59E0B", 50f)
             setTextColor(Color.WHITE)
             textSize = 12f
             paint.isFakeBoldText = true
@@ -356,11 +393,12 @@ class MainActivity : Activity() {
         headerLayout.addView(titleContainer)
         headerLayout.addView(btnUpdateHeader)
         
-        // --- TAB BAR ---
+        // --- TAB BAR (iOS Liquid Glass Capsule) ---
         val tabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(20, 20, 20, 20)
-            setBackgroundColor(Color.parseColor("#121215"))
+            setPadding(16, 16, 16, 16)
+            background = createGlassBg("#0F172A", "#1E293B", 0.9f, 50f)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(30, 20, 30, 10) }
         }
 
         val btnTab1 = Button(this).apply { text = "ĐIỀU KHIỂN"; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
@@ -389,14 +427,14 @@ class MainActivity : Activity() {
         btnNotif = Button(this).apply {
             text = "Quyền Thông Báo"
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(0,0,10,0) }
-            background = createRoundBg("#2B2B36")
+            background = createGlassBg("#1E293B", "#38BDF8", 0.7f, 24f)
             setTextColor(Color.WHITE)
             setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         }
         btnBattery = Button(this).apply {
             text = "Tắt Tối Ưu Pin"
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(10,0,0,0) }
-            background = createRoundBg("#D32F2F")
+            background = createGlassGradient("#DC2626", "#991B1B", 24f)
             setTextColor(Color.WHITE)
             setOnClickListener {
                 try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply { data = Uri.parse("package:$packageName") }) }
@@ -568,7 +606,7 @@ class MainActivity : Activity() {
         val cardApp = createCard()
         val appHeaderLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(40, 30, 40, 10); gravity = Gravity.CENTER_VERTICAL }
         appHeaderLayout.addView(TextView(this).apply { text = "📱 ỨNG DỤNG HỖ TRỢ:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
-        appHeaderLayout.addView(Button(this).apply { text = "+ THÊM"; background = createRoundBg("#0284C7"); setTextColor(Color.WHITE); textSize = 12f; setPadding(20,0,20,0); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90); setOnClickListener { showAddAppDialog() } })
+        appHeaderLayout.addView(Button(this).apply { text = "+ THÊM"; background = createGlassGradient("#0284C7", "#00F2FE", 20f); setTextColor(Color.WHITE); textSize = 12f; setPadding(20,0,20,0); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90); setOnClickListener { showAddAppDialog() } })
         cardApp.addView(appHeaderLayout)
         appsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 0, 40, 30); layoutTransition = LayoutTransition() }
         cardApp.addView(appsContainer)
@@ -607,7 +645,7 @@ class MainActivity : Activity() {
         val cardTime = createCard()
         val timeHeaderLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(40, 30, 40, 10); gravity = Gravity.CENTER_VERTICAL }
         timeHeaderLayout.addView(TextView(this).apply { text = "⏰ HẸN GIỜ BẬN TỰ ĐỘNG:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
-        timeHeaderLayout.addView(Button(this).apply { text = "+ THÊM"; background = createRoundBg("#059669"); setTextColor(Color.WHITE); textSize = 12f; setPadding(20,0,20,0); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90); setOnClickListener { timeRanges.add(JSONObject().put("sh", 0).put("sm", 0).put("eh", 0).put("em", 0)); renderTimeRanges() } })
+        timeHeaderLayout.addView(Button(this).apply { text = "+ THÊM"; background = createGlassGradient("#059669", "#34D399", 20f); setTextColor(Color.WHITE); textSize = 12f; setPadding(20,0,20,0); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90); setOnClickListener { timeRanges.add(JSONObject().put("sh", 0).put("sm", 0).put("eh", 0).put("em", 0)); renderTimeRanges() } })
         cardTime.addView(timeHeaderLayout)
         rangesContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 0, 40, 30); layoutTransition = LayoutTransition(); alpha = if (switchManualBusy.isChecked) 0.3f else 1.0f }
         cardTime.addView(rangesContainer)
@@ -640,10 +678,10 @@ class MainActivity : Activity() {
         cardPrompt.addView(editPrompt)
         tab2Layout.addView(cardPrompt)
 
-        // Nút Lưu Toàn Bộ Cấu Hình
+        // Nút Lưu Toàn Bộ Cấu Hình (Liquid Glass Gradient Button)
         tab2Layout.addView(Button(this).apply {
-            text = "💾 LƯU TOÀN BỘ CẤU HÌNH"
-            background = createRoundBg("#2196F3", 100f)
+            text = "✨ LƯU TOÀN BỘ CẤU HÌNH"
+            background = createGlassGradient("#2563EB", "#7C3AED", 100f)
             setTextColor(Color.WHITE)
             textSize = 16f
             paint.isFakeBoldText = true
@@ -673,7 +711,7 @@ class MainActivity : Activity() {
         val scrollTab3 = ScrollView(this).apply { visibility = View.GONE }
         val tab3Layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 40, 40, 60) }
         
-        // Filter Apps Chips
+        // Filter Apps Chips (Liquid Glass Chips)
         val filterScrollView = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             setPadding(0, 0, 0, 20)
@@ -717,7 +755,7 @@ class MainActivity : Activity() {
         }
         val btnClearLog = Button(this).apply {
             text = "🗑️ XÓA NHẬT KÝ (7 NGÀY)"
-            background = createRoundBg("#D32F2F", 20f)
+            background = createGlassGradient("#DC2626", "#991B1B", 20f)
             setTextColor(Color.WHITE)
             textSize = 12f
             paint.isFakeBoldText = true
@@ -737,7 +775,7 @@ class MainActivity : Activity() {
         }
         val btnCopyLog = Button(this).apply {
             text = "📋 SAO CHÉP"
-            background = createRoundBg("#2B2B36", 20f)
+            background = createGlassGradient("#0284C7", "#0369A1", 20f)
             setTextColor(Color.WHITE)
             textSize = 12f
             paint.isFakeBoldText = true
@@ -763,13 +801,13 @@ class MainActivity : Activity() {
         // Render logs initially
         renderLogs(this)
 
-        // Xử lý chuyển Tab
+        // Xử lý chuyển Tab (Liquid Glass Tab Switching)
         fun updateTabStyles(selectedBtn: Button) {
-            btnTab1.background = createRoundBg("#151C28", 40f); btnTab1.setTextColor(Color.parseColor("#94A3B8"))
-            btnTab2.background = createRoundBg("#151C28", 40f); btnTab2.setTextColor(Color.parseColor("#94A3B8"))
-            btnTab3.background = createRoundBg("#151C28", 40f); btnTab3.setTextColor(Color.parseColor("#94A3B8"))
+            btnTab1.background = createGlassBg("#1E293B", "#334155", 0.4f, 50f); btnTab1.setTextColor(Color.parseColor("#94A3B8"))
+            btnTab2.background = createGlassBg("#1E293B", "#334155", 0.4f, 50f); btnTab2.setTextColor(Color.parseColor("#94A3B8"))
+            btnTab3.background = createGlassBg("#1E293B", "#334155", 0.4f, 50f); btnTab3.setTextColor(Color.parseColor("#94A3B8"))
             
-            selectedBtn.background = createRoundBg("#2563EB", 40f)
+            selectedBtn.background = createGlassGradient("#2563EB", "#00F2FE", 50f)
             selectedBtn.setTextColor(Color.WHITE)
         }
         updateTabStyles(btnTab1)
@@ -802,10 +840,10 @@ class MainActivity : Activity() {
     private fun updateFilterButtonStyles() {
         for ((pkg, btn) in filterButtons) {
             if (pkg == currentLogFilterPkg) {
-                btn.background = createRoundBg("#0284C7", 20f)
+                btn.background = createGlassGradient("#0284C7", "#00F2FE", 20f)
                 btn.setTextColor(Color.WHITE)
             } else {
-                btn.background = createRoundBg("#1E293B", 20f)
+                btn.background = createGlassBg("#1E293B", "#334155", 0.5f, 20f)
                 btn.setTextColor(Color.parseColor("#94A3B8"))
             }
         }
@@ -843,7 +881,7 @@ class MainActivity : Activity() {
 
             val card = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                background = createRoundBg("#151C28", 24f)
+                background = createGlassBg("#0F172A", "#38BDF8", 0.65f, 24f)
                 setPadding(32, 28, 32, 28)
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, 0, 20) }
             }
@@ -1017,7 +1055,7 @@ class MainActivity : Activity() {
                 }
             }
             val btnDel = Button(this).apply {
-                text = "XÓA"; setTextColor(Color.WHITE); textSize = 12f; background = createRoundBg("#424242", 16f)
+                text = "XÓA"; setTextColor(Color.WHITE); textSize = 12f; background = createGlassBg("#334155", "#475569", 0.8f, 16f)
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90)
                 setOnClickListener { timeRanges.removeAt(i); renderTimeRanges() }
             }
@@ -1039,9 +1077,9 @@ class MainActivity : Activity() {
                 withContext(Dispatchers.Main) {
                     val row = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 15, 0, 15) }
                     val ivIcon = ImageView(this@MainActivity).apply { if (appIcon != null) setImageDrawable(appIcon); layoutParams = LinearLayout.LayoutParams(80, 80).apply { setMargins(0, 0, 20, 0) } }
-                    val tvApp = TextView(this@MainActivity).apply { text = appName; setTextColor(Color.parseColor("#29B6F6")); textSize = 15f; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
+                    val tvApp = TextView(this@MainActivity).apply { text = appName; setTextColor(Color.parseColor("#38BDF8")); textSize = 15f; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
                     val btnDel = Button(this@MainActivity).apply {
-                        text = "XÓA"; setTextColor(Color.WHITE); textSize = 12f; background = createRoundBg("#424242", 16f)
+                        text = "XÓA"; setTextColor(Color.WHITE); textSize = 12f; background = createGlassBg("#334155", "#475569", 0.8f, 16f)
                         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90)
                         setOnClickListener { selectedApps.remove(pkg); prefs.edit().putStringSet("allowed_apps", selectedApps).apply(); renderApps() }
                     }

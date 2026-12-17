@@ -197,10 +197,9 @@ class MainActivity : Activity() {
     private lateinit var btnUpdateHeader: Button
     
     // Log UI Elements
-    private lateinit var filterRow: LinearLayout
+    private lateinit var btnAppFilterSelector: Button
     private lateinit var logListContainer: LinearLayout
     private var currentLogFilterPkg = "ALL"
-    private var filterButtons = mutableMapOf<String, Button>()
     
     private var timeRanges = mutableListOf<JSONObject>()
     private var selectedApps = mutableSetOf<String>()
@@ -394,12 +393,40 @@ class MainActivity : Activity() {
         headerLayout.addView(titleContainer)
         headerLayout.addView(btnUpdateHeader)
         
-        // --- TAB BAR (iOS Liquid Glass Capsule) ---
+        // --- TAB BAR (iOS Liquid Glass Capsule - Di chuyển kéo thả được) ---
         val tabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(16, 16, 16, 16)
             background = createGlassBg("#0F172A", "#38BDF8", 0.9f, 50f)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(30, 20, 30, 10) }
+        }
+
+        var dX = 0f
+        var dY = 0f
+        var startX = 0f
+        var startY = 0f
+
+        tabBar.setOnTouchListener { v, event ->
+            when (event.action) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    startX = event.rawX
+                    startY = event.rawY
+                    dX = v.translationX - event.rawX
+                    dY = v.translationY - event.rawY
+                    false
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dist = Math.hypot((event.rawX - startX).toDouble(), (event.rawY - startY).toDouble())
+                    if (dist > 15) {
+                        v.translationX = event.rawX + dX
+                        v.translationY = event.rawY + dY
+                        true
+                    } else {
+                        false
+                    }
+                }
+                else -> false
+            }
         }
 
         val btnTab1 = Button(this).apply { text = "ĐIỀU KHIỂN"; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
@@ -712,15 +739,20 @@ class MainActivity : Activity() {
         val scrollTab3 = ScrollView(this).apply { visibility = View.GONE }
         val tab3Layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 40, 40, 60) }
         
-        // Dynamic Filter Apps Chips (Liquid Glass Chips)
-        val filterScrollView = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            setPadding(0, 0, 0, 20)
+        // App Filter Selector Button in Tab 3 (Liquid Glass Dropdown)
+        btnAppFilterSelector = Button(this).apply {
+            text = "📱 Lọc ứng dụng: Tất cả (ALL)  ▼"
+            textSize = 13f
+            paint.isFakeBoldText = true
+            background = createGlassGradient("#0284C7", "#00F2FE", 24f)
+            setTextColor(Color.WHITE)
+            setPadding(40, 0, 40, 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 110).apply { setMargins(0, 0, 0, 20) }
+            setOnClickListener {
+                showAppFilterDialog()
+            }
         }
-        filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        filterScrollView.addView(filterRow)
-        tab3Layout.addView(filterScrollView)
-        renderFilterChips()
+        tab3Layout.addView(btnAppFilterSelector)
 
         // Action Bar for Logs
         val logActionBar = LinearLayout(this).apply {
@@ -789,7 +821,7 @@ class MainActivity : Activity() {
 
         btnTab1.setOnClickListener { updateTabStyles(btnTab1); scrollTab1.visibility = View.VISIBLE; scrollTab2.visibility = View.GONE; scrollTab3.visibility = View.GONE }
         btnTab2.setOnClickListener { updateTabStyles(btnTab2); scrollTab1.visibility = View.GONE; scrollTab2.visibility = View.VISIBLE; scrollTab3.visibility = View.GONE }
-        btnTab3.setOnClickListener { updateTabStyles(btnTab3); scrollTab1.visibility = View.GONE; scrollTab2.visibility = View.GONE; scrollTab3.visibility = View.VISIBLE; renderFilterChips(); renderLogs(this@MainActivity); scrollTab3.post { scrollTab3.fullScroll(ScrollView.FOCUS_UP) } }
+        btnTab3.setOnClickListener { updateTabStyles(btnTab3); scrollTab1.visibility = View.GONE; scrollTab2.visibility = View.GONE; scrollTab3.visibility = View.VISIBLE; renderLogs(this@MainActivity); scrollTab3.post { scrollTab3.fullScroll(ScrollView.FOCUS_UP) } }
 
         // Gắn vào giao diện
         contentFrame.addView(scrollTab1)
@@ -812,12 +844,8 @@ class MainActivity : Activity() {
         checkPermissions()
     }
 
-    private fun renderFilterChips() {
-        if (!::filterRow.isInitialized) return
-        filterRow.removeAllViews()
-        filterButtons.clear()
-
-        val appsFilterMap = linkedMapOf<String, String>("ALL" to "Tất cả")
+    private fun showAppFilterDialog() {
+        val filterMap = linkedMapOf<String, String>("ALL" to "Tất cả (ALL)")
         val pm = packageManager
         for (pkg in selectedApps) {
             val label = try {
@@ -832,38 +860,22 @@ class MainActivity : Activity() {
                     else -> pkg
                 }
             }
-            appsFilterMap[pkg] = label
+            filterMap[pkg] = label
         }
 
-        for ((pkgKey, label) in appsFilterMap) {
-            val btn = Button(this).apply {
-                text = label
-                textSize = 12f
-                paint.isFakeBoldText = true
-                setPadding(30, 0, 30, 0)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90).apply { setMargins(0, 0, 15, 0) }
-                setOnClickListener {
-                    currentLogFilterPkg = pkgKey
-                    updateFilterButtonStyles()
-                    renderLogs(this@MainActivity)
+        val keys = filterMap.keys.toTypedArray()
+        val labels = filterMap.values.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("📱 Chọn Ứng Dụng Lọc Nhật Ký")
+            .setItems(labels) { _, which ->
+                currentLogFilterPkg = keys[which]
+                if (::btnAppFilterSelector.isInitialized) {
+                    btnAppFilterSelector.text = "📱 Lọc ứng dụng: ${labels[which]}  ▼"
                 }
+                renderLogs(this@MainActivity)
             }
-            filterButtons[pkgKey] = btn
-            filterRow.addView(btn)
-        }
-        updateFilterButtonStyles()
-    }
-
-    private fun updateFilterButtonStyles() {
-        for ((pkg, btn) in filterButtons) {
-            if (pkg == currentLogFilterPkg) {
-                btn.background = createGlassGradient("#0284C7", "#00F2FE", 20f)
-                btn.setTextColor(Color.WHITE)
-            } else {
-                btn.background = createGlassBg("#1E293B", "#334155", 0.5f, 20f)
-                btn.setTextColor(Color.parseColor("#94A3B8"))
-            }
-        }
+            .show()
     }
 
     private fun renderLogs(context: Context) {
@@ -1110,7 +1122,6 @@ class MainActivity : Activity() {
                             selectedApps.remove(pkg)
                             prefs.edit().putStringSet("allowed_apps", selectedApps).apply()
                             renderApps()
-                            renderFilterChips()
                         }
                     }
                     row.addView(ivIcon); row.addView(tvApp); row.addView(btnDel)
@@ -1192,7 +1203,6 @@ class MainActivity : Activity() {
                         selectedApps.addAll(tempSelectedApps)
                         prefs.edit().putStringSet("allowed_apps", selectedApps).apply()
                         renderApps()
-                        renderFilterChips()
                     }
                     .setNegativeButton("HỦY", null)
                     .show()

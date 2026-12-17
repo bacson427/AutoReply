@@ -197,6 +197,7 @@ class MainActivity : Activity() {
     private lateinit var btnUpdateHeader: Button
     
     // Log UI Elements
+    private lateinit var filterRow: LinearLayout
     private lateinit var logListContainer: LinearLayout
     private var currentLogFilterPkg = "ALL"
     private var filterButtons = mutableMapOf<String, Button>()
@@ -206,7 +207,7 @@ class MainActivity : Activity() {
 
     private fun createGlassBg(
         colorHex: String,
-        strokeHex: String = "#30FFFFFF",
+        strokeHex: String = "#40FFFFFF",
         alpha: Float = 0.75f,
         radius: Float = 36f
     ): GradientDrawable {
@@ -220,7 +221,7 @@ class MainActivity : Activity() {
         val strokeColor = Color.parseColor(strokeHex)
         return GradientDrawable().apply {
             setColor(alphaColor)
-            setStroke(2, strokeColor)
+            setStroke(3, strokeColor)
             cornerRadius = radius
         }
     }
@@ -237,25 +238,25 @@ class MainActivity : Activity() {
             intArrayOf(startColor, endColor)
         ).apply {
             cornerRadius = radius
-            setStroke(2, Color.parseColor("#40FFFFFF"))
+            setStroke(3, Color.parseColor("#60FFFFFF"))
         }
     }
 
     private fun createCard(): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = createGlassBg("#111827", "#2D3748", 0.7f, 36f)
+            background = createGlassBg("#111827", "#3B82F6", 0.75f, 36f)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, 0, 32) }
             elevation = 12f
         }
     }
 
     private fun createRoundBg(colorCode: String, radius: Float = 24f): GradientDrawable {
-        return createGlassBg(colorCode, "#40FFFFFF", 0.85f, radius)
+        return createGlassBg(colorCode, "#50FFFFFF", 0.85f, radius)
     }
 
     private fun createInputBg(colorCode: String = "#0F172A", strokeColor: String = "#38BDF8", radius: Float = 20f): GradientDrawable {
-        return createGlassBg(colorCode, strokeColor, 0.65f, radius)
+        return createGlassBg(colorCode, strokeColor, 0.75f, radius)
     }
 
     private fun styleEditText(editText: EditText, hintText: String = "", minLinesCount: Int = 1) {
@@ -271,9 +272,9 @@ class MainActivity : Activity() {
 
     private fun updateCardTheme(card: LinearLayout, isOn: Boolean) {
         if (isOn) {
-            card.background = createGlassBg("#064E3B", "#34D399", 0.75f, 36f)
+            card.background = createGlassBg("#064E3B", "#34D399", 0.8f, 36f)
         } else {
-            card.background = createGlassBg("#111827", "#2D3748", 0.7f, 36f)
+            card.background = createGlassBg("#111827", "#3B82F6", 0.75f, 36f)
         }
     }
 
@@ -397,7 +398,7 @@ class MainActivity : Activity() {
         val tabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(16, 16, 16, 16)
-            background = createGlassBg("#0F172A", "#1E293B", 0.9f, 50f)
+            background = createGlassBg("#0F172A", "#38BDF8", 0.9f, 50f)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(30, 20, 30, 10) }
         }
 
@@ -711,41 +712,15 @@ class MainActivity : Activity() {
         val scrollTab3 = ScrollView(this).apply { visibility = View.GONE }
         val tab3Layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 40, 40, 60) }
         
-        // Filter Apps Chips (Liquid Glass Chips)
+        // Dynamic Filter Apps Chips (Liquid Glass Chips)
         val filterScrollView = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             setPadding(0, 0, 0, 20)
         }
-        val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-
-        val appsFilterMap = linkedMapOf(
-            "ALL" to "Tất cả",
-            "com.facebook.orca" to "Messenger",
-            "org.telegram.messenger" to "Telegram",
-            "com.discord" to "Discord",
-            "com.zhiliaoapp.musically" to "TikTok"
-        )
-
-        filterButtons.clear()
-        for ((pkgKey, label) in appsFilterMap) {
-            val btn = Button(this).apply {
-                text = label
-                textSize = 12f
-                paint.isFakeBoldText = true
-                setPadding(30, 0, 30, 0)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90).apply { setMargins(0, 0, 15, 0) }
-                setOnClickListener {
-                    currentLogFilterPkg = pkgKey
-                    updateFilterButtonStyles()
-                    renderLogs(this@MainActivity)
-                }
-            }
-            filterButtons[pkgKey] = btn
-            filterRow.addView(btn)
-        }
+        filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         filterScrollView.addView(filterRow)
         tab3Layout.addView(filterScrollView)
-        updateFilterButtonStyles()
+        renderFilterChips()
 
         // Action Bar for Logs
         val logActionBar = LinearLayout(this).apply {
@@ -814,7 +789,7 @@ class MainActivity : Activity() {
 
         btnTab1.setOnClickListener { updateTabStyles(btnTab1); scrollTab1.visibility = View.VISIBLE; scrollTab2.visibility = View.GONE; scrollTab3.visibility = View.GONE }
         btnTab2.setOnClickListener { updateTabStyles(btnTab2); scrollTab1.visibility = View.GONE; scrollTab2.visibility = View.VISIBLE; scrollTab3.visibility = View.GONE }
-        btnTab3.setOnClickListener { updateTabStyles(btnTab3); scrollTab1.visibility = View.GONE; scrollTab2.visibility = View.GONE; scrollTab3.visibility = View.VISIBLE; renderLogs(this@MainActivity); scrollTab3.post { scrollTab3.fullScroll(ScrollView.FOCUS_UP) } }
+        btnTab3.setOnClickListener { updateTabStyles(btnTab3); scrollTab1.visibility = View.GONE; scrollTab2.visibility = View.GONE; scrollTab3.visibility = View.VISIBLE; renderFilterChips(); renderLogs(this@MainActivity); scrollTab3.post { scrollTab3.fullScroll(ScrollView.FOCUS_UP) } }
 
         // Gắn vào giao diện
         contentFrame.addView(scrollTab1)
@@ -835,6 +810,48 @@ class MainActivity : Activity() {
         // Tự động kiểm tra bản cập nhật ngầm khi mở app
         checkForUpdate(silent = true)
         checkPermissions()
+    }
+
+    private fun renderFilterChips() {
+        if (!::filterRow.isInitialized) return
+        filterRow.removeAllViews()
+        filterButtons.clear()
+
+        val appsFilterMap = linkedMapOf<String, String>("ALL" to "Tất cả")
+        val pm = packageManager
+        for (pkg in selectedApps) {
+            val label = try {
+                val info = pm.getApplicationInfo(pkg, 0)
+                pm.getApplicationLabel(info).toString()
+            } catch (e: Exception) {
+                when (pkg) {
+                    "com.facebook.orca" -> "Messenger"
+                    "org.telegram.messenger" -> "Telegram"
+                    "com.discord" -> "Discord"
+                    "com.zhiliaoapp.musically", "com.ss.android.ugc.trill" -> "TikTok"
+                    else -> pkg
+                }
+            }
+            appsFilterMap[pkg] = label
+        }
+
+        for ((pkgKey, label) in appsFilterMap) {
+            val btn = Button(this).apply {
+                text = label
+                textSize = 12f
+                paint.isFakeBoldText = true
+                setPadding(30, 0, 30, 0)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90).apply { setMargins(0, 0, 15, 0) }
+                setOnClickListener {
+                    currentLogFilterPkg = pkgKey
+                    updateFilterButtonStyles()
+                    renderLogs(this@MainActivity)
+                }
+            }
+            filterButtons[pkgKey] = btn
+            filterRow.addView(btn)
+        }
+        updateFilterButtonStyles()
     }
 
     private fun updateFilterButtonStyles() {
@@ -930,7 +947,7 @@ class MainActivity : Activity() {
 
             if (item.reply.isNotEmpty()) {
                 val tvReply = TextView(context).apply {
-                    text = "🤖 Reply: ${item.reply}"
+                    text = "🤖 Trả lời: ${item.reply}"
                     setTextColor(Color.parseColor("#FBBF24"))
                     textSize = 12f
                     setPadding(0, 10, 0, 0)
@@ -1055,7 +1072,11 @@ class MainActivity : Activity() {
                 }
             }
             val btnDel = Button(this).apply {
-                text = "XÓA"; setTextColor(Color.WHITE); textSize = 12f; background = createGlassBg("#334155", "#475569", 0.8f, 16f)
+                text = "XÓA"
+                setTextColor(Color.WHITE)
+                textSize = 12f
+                paint.isFakeBoldText = true
+                background = createGlassGradient("#DC2626", "#991B1B", 16f)
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90)
                 setOnClickListener { timeRanges.removeAt(i); renderTimeRanges() }
             }
@@ -1079,9 +1100,18 @@ class MainActivity : Activity() {
                     val ivIcon = ImageView(this@MainActivity).apply { if (appIcon != null) setImageDrawable(appIcon); layoutParams = LinearLayout.LayoutParams(80, 80).apply { setMargins(0, 0, 20, 0) } }
                     val tvApp = TextView(this@MainActivity).apply { text = appName; setTextColor(Color.parseColor("#38BDF8")); textSize = 15f; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
                     val btnDel = Button(this@MainActivity).apply {
-                        text = "XÓA"; setTextColor(Color.WHITE); textSize = 12f; background = createGlassBg("#334155", "#475569", 0.8f, 16f)
+                        text = "XÓA"
+                        setTextColor(Color.WHITE)
+                        textSize = 12f
+                        paint.isFakeBoldText = true
+                        background = createGlassGradient("#DC2626", "#991B1B", 16f)
                         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90)
-                        setOnClickListener { selectedApps.remove(pkg); prefs.edit().putStringSet("allowed_apps", selectedApps).apply(); renderApps() }
+                        setOnClickListener { 
+                            selectedApps.remove(pkg)
+                            prefs.edit().putStringSet("allowed_apps", selectedApps).apply()
+                            renderApps()
+                            renderFilterChips()
+                        }
                     }
                     row.addView(ivIcon); row.addView(tvApp); row.addView(btnDel)
                     appsContainer.addView(row)
@@ -1162,6 +1192,7 @@ class MainActivity : Activity() {
                         selectedApps.addAll(tempSelectedApps)
                         prefs.edit().putStringSet("allowed_apps", selectedApps).apply()
                         renderApps()
+                        renderFilterChips()
                     }
                     .setNegativeButton("HỦY", null)
                     .show()

@@ -187,6 +187,7 @@ class MainActivity : Activity() {
     private lateinit var editPrompt: EditText
     private lateinit var editYesName: EditText
     private lateinit var editNoName: EditText
+    private lateinit var editMaxReplyCount: EditText
 
     private lateinit var rangesContainer: LinearLayout
     private lateinit var appsContainer: LinearLayout
@@ -702,6 +703,21 @@ class MainActivity : Activity() {
         cardPrompt.addView(editPrompt)
         tab2Layout.addView(cardPrompt)
 
+        // 8. Số lần trả lời tối đa
+        val cardMaxReply = createCard()
+        cardMaxReply.addView(TextView(this).apply {
+            text = "🔢 SỐ LẦN TRẢ LỜI TỐI ĐA (MỖI NGƯỜI):"
+            setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
+        })
+        editMaxReplyCount = EditText(this).apply {
+            setText(prefs.getString("max_reply_count", "1"))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 0, 40, 30) }
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+        styleEditText(editMaxReplyCount, "1 (Rep 1 lần cho 1 người, 0 = Không giới hạn)", 1)
+        cardMaxReply.addView(editMaxReplyCount)
+        tab2Layout.addView(cardMaxReply)
+
         // Nút Lưu Toàn Bộ Cấu Hình (Liquid Glass Gradient Button)
         tab2Layout.addView(Button(this).apply {
             text = "✨ LƯU TOÀN BỘ CẤU HÌNH"
@@ -718,6 +734,7 @@ class MainActivity : Activity() {
                         .putString("ai_prompt", editPrompt.text.toString())
                         .putString("yes_name", editYesName.text.toString())
                         .putString("no_name", editNoName.text.toString())
+                        .putString("max_reply_count", editMaxReplyCount.text.toString().trim())
                         .apply()
                     saveRanges()
                     

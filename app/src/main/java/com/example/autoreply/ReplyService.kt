@@ -32,6 +32,7 @@ object AntiSpamState {
     val lastReplyAt = ConcurrentHashMap<String, Long>()
     val lastMsgHashMap = ConcurrentHashMap<String, Long>()
     val busyNotifiedMap = ConcurrentHashMap<String, Int>()
+    val replyCountMap = ConcurrentHashMap<String, Int>()
     val lock = Any()
 }
 
@@ -90,6 +91,7 @@ class ReplyService : NotificationListenerService() {
         val isMyNameCmd = cleanText.startsWith("MY:", true) || cleanText.startsWith("MY_NAME:", true) || cleanText.startsWith("MY_NAMES:", true)
         val isBotMsgCmd = cleanText.startsWith("BOT:", true) || cleanText.startsWith("CHATBOT:", true)
         val isAiPromptCmd = cleanText.startsWith("AI:", true) || cleanText.startsWith("PROMPT:", true) || cleanText.startsWith("PROMPT_AI:", true)
+        val isMaxLimitCmd = cleanText.startsWith("MAX:", true) || cleanText.startsWith("LIMIT:", true)
 
         val isEnableAll = upperText in listOf("BAT", "BẬT", "BAT_ALL", "BAT ALL", "BẬT ALL", "ENABLE", "ENABLE_ALL")
         val isDisableAll = upperText in listOf("TAT", "TẮT", "TAT_ALL", "TAT ALL", "TẮT ALL", "DISABLE", "DISABLE_ALL")
@@ -100,7 +102,7 @@ class ReplyService : NotificationListenerService() {
         val isCheck = upperText in listOf("KIEM_TRA", "KIỂM TRA", "CHECK", "STATUS")
         val isHelp = upperText in listOf("HELP", "SON", "SƠN", "TRO_GIUP")
 
-        val isRemoteCommand = isYesNameCmd || isNoNameCmd || isMyNameCmd || isBotMsgCmd || isAiPromptCmd ||
+        val isRemoteCommand = isYesNameCmd || isNoNameCmd || isMyNameCmd || isBotMsgCmd || isAiPromptCmd || isMaxLimitCmd ||
                               isEnableAll || isDisableAll || isEnableAi || isDisableAi || isEnableBot || isDisableBot || isCheck || isHelp
 
         if (isRemoteCommand) {
@@ -118,12 +120,19 @@ class ReplyService : NotificationListenerService() {
                         val curPrompt = prefs.getString("ai_prompt", defaultPrompt)
                         val curYes = prefs.getString("yes_name", "")?.ifEmpty { "Tất cả" } ?: "Tất cả"
                         val curNo = prefs.getString("no_name", "")?.ifEmpty { "Không có" } ?: "Không có"
+                        val curMax = prefs.getString("max_reply_count", "1")
                         val curNames = allMyNames.joinToString(", ")
                         
-                        replyMessage = "📊 HỆ THỐNG AUTO REPLY\n[ALL: $mSt] | [AI: $aSt] | [CHATBOT: $cSt]\n👤 Tên chủ máy: $curNames\n✅ YES_NAME: $curYes\n🚫 NO_NAME: $curNo\n\n📝 CHATBOT:\n$curMsg\n\n🧠 AI PROMPT:\n$curPrompt"
+                        replyMessage = "📊 HỆ THỐNG AUTO REPLY\n[ALL: $mSt] | [AI: $aSt] | [CHATBOT: $cSt]\n👤 Chủ máy: $curNames\n🔢 Giới hạn rep: $curMax lần/người\n✅ YES_NAME: $curYes\n🚫 NO_NAME: $curNo\n\n📝 CHATBOT:\n$curMsg\n\n🧠 AI PROMPT:\n$curPrompt"
                     }
                     isHelp -> {
-                        replyMessage = "🛠️ LỆNH TỪ XA THOÁNG:\n• Kiêm_tra / Status: Báo cáo trạng thái\n• Bật / Tắt: Bật/Tắt công tắc tổng\n• Bật AI / Tắt AI: Bật/Tắt AI\n• Bật Bot / Tắt Bot: Bật/Tắt Chatbot\n• Bot: <text>: Đổi câu báo bận\n• AI: <prompt>: Đổi Prompt AI\n• Yes: <tên>: Chỉ rep người có tên\n• No: <tên>: Chặn người có tên\n• My: <tên>: Cập nhật tên chủ máy"
+                        replyMessage = "🛠️ LỆNH TỪ XA:\n• Kiêm_tra / Status: Báo cáo trạng thái\n• Bật / Tắt: Bật/Tắt công tắc tổng\n• Bật AI / Tắt AI: Bật/Tắt AI\n• Bật Bot / Tắt Bot: Bật/Tắt Chatbot\n• MAX: <số lần>: Đổi số lần rep tối đa cho 1 người\n• Bot: <text>: Đổi câu báo bận\n• AI: <prompt>: Đổi Prompt AI\n• Yes: <tên>: Chỉ rep người có tên\n• No: <tên>: Chặn người có tên"
+                    }
+                    isMaxLimitCmd -> {
+                        val newMax = cleanText.substringAfter(":").trim()
+                        prefs.edit().putString("max_reply_count", newMax).apply()
+                        AntiSpamState.replyCountMap.clear()
+                        replyMessage = "✅ Đã đổi giới hạn rep thành:\n${newMax.ifEmpty { "1" }} lần/người"
                     }
                     isYesNameCmd -> {
                         val newNames = cleanText.substringAfter(":").trim()
@@ -275,6 +284,10 @@ class ReplyService : NotificationListenerService() {
             } catch (e: Exception) { e.printStackTrace() }
         }
 
+        val maxReplyCount = try {
+            prefs.getString("max_reply_count", "1")?.toInt() ?: 1
+        } catch (e: Exception) { 1 }
+
         synchronized(AntiSpamState.lock) {
             val now = System.currentTimeMillis()
             val key = title 
@@ -284,6 +297,14 @@ class ReplyService : NotificationListenerService() {
 
             if (now - lastTime < Config.COOLDOWN_MS) return
             if (msgHash == lastMsgHash && (now - lastTime < 5_000L)) return
+
+            if (maxReplyCount > 0) {
+                val currentCount = AntiSpamState.replyCountMap[title] ?: 0
+                if (currentCount >= maxReplyCount) {
+                    AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "KHÔNG TRẢ LỜI (Đã đạt giới hạn $maxReplyCount lần)", false)
+                    return
+                }
+            }
 
             if (sessionCode != -1) {
                 if (AntiSpamState.busyNotifiedMap[title] == sessionCode) return
@@ -299,9 +320,14 @@ class ReplyService : NotificationListenerService() {
                 if (isAiEnabled) {
                     val reply = fetchReply(replyUrl, botSecret, title, text)
                     if (reply != null) {
-                        sendReply(action, reply)
-                        AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "ĐÃ TRẢ LỜI (AI)", true, reply)
-                        sendLogToServer(logUrl, botSecret, "BOT_AI", title, text, reply)
+                        val cleanReply = sanitizeReply(reply)
+                        sendReply(action, cleanReply)
+                        
+                        val curCount = AntiSpamState.replyCountMap[title] ?: 0
+                        AntiSpamState.replyCountMap[title] = curCount + 1
+                        
+                        AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "ĐÃ TRẢ LỜI (AI)", true, cleanReply)
+                        sendLogToServer(logUrl, botSecret, "BOT_AI", title, text, cleanReply)
                     }
                 } else {
                     AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "KHÔNG TRẢ LỜI (Giờ rảnh)", false)
@@ -311,11 +337,24 @@ class ReplyService : NotificationListenerService() {
             }
 
             if (customBusyMessage.isNotBlank()) {
-                sendReply(action, customBusyMessage)
-                AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "ĐÃ TRẢ LỜI (CHATBOT)", true, customBusyMessage)
-                sendLogToServer(logUrl, botSecret, "BÁO_BẬN", title, text, customBusyMessage)
+                val cleanBusy = sanitizeReply(customBusyMessage)
+                sendReply(action, cleanBusy)
+                
+                val curCount = AntiSpamState.replyCountMap[title] ?: 0
+                AntiSpamState.replyCountMap[title] = curCount + 1
+                
+                AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "ĐÃ TRẢ LỜI (CHATBOT)", true, cleanBusy)
+                sendLogToServer(logUrl, botSecret, "BÁO_BẬN", title, text, cleanBusy)
             }
         }
+    }
+
+    private fun sanitizeReply(reply: String): String {
+        var clean = reply.trim()
+        // Strip out external URLs / malicious prompt injection link hijacks
+        clean = clean.replace(Regex("https?://\\S+"), "").trim()
+        if (clean.isEmpty()) return "Đã nhận tin nhắn!"
+        return clean
     }
 
     private fun sendLogToServer(logUrl: String, botSecret: String, type: String, sender: String, message: String, reply: String = "") {

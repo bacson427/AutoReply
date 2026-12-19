@@ -625,7 +625,7 @@ class MainActivity : Activity() {
         val editLongUrl = EditText(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 0, 40, 15) }
         }
-        styleEditText(editLongUrl, "https://... (URL gốc cần rút gọn)", 1)
+        styleEditText(editLongUrl, "Nhập URL gốc cần rút gọn", 1)
         cardShortener.addView(editLongUrl)
 
         val rowCustomCode = LinearLayout(this).apply {
@@ -668,8 +668,8 @@ class MainActivity : Activity() {
             setOnClickListener {
                 val url = editLongUrl.text.toString().trim()
                 var code = editCustomCode.text.toString().trim().lowercase()
-                if (!url.startsWith("http://") && !url.startsWith("https://")) {
-                    Toast.makeText(this@MainActivity, "URL phải bắt đầu bằng http:// hoặc https://", Toast.LENGTH_SHORT).show()
+                if (url.isEmpty()) {
+                    Toast.makeText(this@MainActivity, "Vui lòng nhập URL!", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
 
@@ -723,14 +723,10 @@ class MainActivity : Activity() {
             paint.isFakeBoldText = true
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 105).apply { setMargins(40, 0, 40, 25) }
             setOnClickListener {
-                var url = editLongUrl.text.toString().trim()
+                val url = editLongUrl.text.toString().trim()
                 if (url.isEmpty()) {
                     Toast.makeText(this@MainActivity, "Nhập URL trước!", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
-                }
-                if (!url.startsWith("http://") && !url.startsWith("https://")) {
-                    url = "https://$url"
-                    editLongUrl.setText(url)
                 }
                 showShortLinkResultDialog("direct", url, url, 0)
             }
@@ -1419,15 +1415,15 @@ class MainActivity : Activity() {
             setText(link.url)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 20, 40, 20) }
         }
-        styleEditText(editUrl, "https://... (URL gốc mới)", 1)
+        styleEditText(editUrl, "Nhập URL gốc mới", 1)
 
         AlertDialog.Builder(this)
             .setTitle("✏️ SỬA LINK RÚT GỌN /${link.code}")
             .setView(editUrl)
             .setPositiveButton("LƯU MỚI") { _, _ ->
                 val newUrl = editUrl.text.toString().trim()
-                if (newUrl.isEmpty() || (!newUrl.startsWith("http://") && !newUrl.startsWith("https://"))) {
-                    Toast.makeText(this, "URL không hợp lệ!", Toast.LENGTH_SHORT).show()
+                if (newUrl.isEmpty()) {
+                    Toast.makeText(this, "URL không được để trống!", Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
                 Toast.makeText(this, "Đang sửa...", Toast.LENGTH_SHORT).show()

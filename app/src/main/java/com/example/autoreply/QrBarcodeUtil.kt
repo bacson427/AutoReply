@@ -20,12 +20,10 @@ import java.io.OutputStream
 
 object QrBarcodeUtil {
 
-    // Kiểu gọi cũ: generateQrBitmap(url, 512)
     fun generateQrBitmap(content: String, size: Int = 512): Bitmap {
         return taoQrCoLogo(null, content, size)
     }
 
-    // Kiểu gọi mới có truyền Context để nhét logo vào giữa: generateQrBitmap(this, url, 512)
     fun generateQrBitmap(context: Context, content: String, size: Int = 512): Bitmap {
         return taoQrCoLogo(context, content, size)
     }
@@ -34,7 +32,7 @@ object QrBarcodeUtil {
         val hints = mapOf(
             EncodeHintType.CHARACTER_SET to "UTF-8",
             EncodeHintType.MARGIN to 1,
-            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.H // Chịu lỗi 30% để nhét logo giữa
+            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.H
         )
         val matrix = MultiFormatWriter().encode(content, BarcodeFormat.QR_CODE, size, size, hints)
         val width = matrix.width
@@ -57,7 +55,6 @@ object QrBarcodeUtil {
             val canvas = Canvas(ketQua)
             val canh = ketQua.width.toFloat()
 
-            // Khung trắng bo góc ở giữa giống Cốc Cốc
             val coKhung = canh * 0.24f
             val coLogo = canh * 0.19f
             val tamX = canh / 2f

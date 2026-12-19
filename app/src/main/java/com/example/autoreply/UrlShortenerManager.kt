@@ -13,19 +13,26 @@ import java.util.concurrent.TimeUnit
 
 object UrlShortenerManager {
     private const val BASE_URL = "https://autoreply-server.vercel.app"
-    private const val PREFS_NAME = "secure_shortener_prefs"
+    private const val PREFS_NAME = "secure_shortener_prefs_v2"
     private const val KEY_ADMIN_KEY = "admin_key"
 
     private val client = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
 
-    fun getAdminKey(context: Context): String {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_ADMIN_KEY, "") ?: ""
-    }
+    private fun securePrefs(context: Context) = EncryptedSharedPreferences.create(
+        context,
+        PREFS_NAME,
+        MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+    )
+
+    fun getAdminKey(context: Context): String = try {
+        securePrefs(context).getString(KEY_ADMIN_KEY, "") ?: ""
+    } catch (e: Exception) { "" }
 
     fun saveAdminKey(context: Context, key: String) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().putString(KEY_ADMIN_KEY, key.trim()).apply()
+        try { securePrefs(context).edit().putString(KEY_ADMIN_KEY, key.trim()).apply() }
+        catch (e: Exception) { }
     }
 
     data class ShortLink(
@@ -39,7 +46,7 @@ object UrlShortenerManager {
 
     fun shortenUrl(context: Context, longUrl: String, customCode: String?, expiresMs: Long?): Result<ShortLink> {
         val apiKey = getAdminKey(context)
-        if (apiKey.isEmpty()) return Result.failure(Exception("NO_KEY"))
+        if (apiKey.isEmpty()) return Result.failure(Exception("Chưa có Admin Key"))
 
         return try {
             val json = JSONObject().apply {
@@ -83,7 +90,7 @@ object UrlShortenerManager {
 
     fun getLinks(context: Context): Result<List<ShortLink>> {
         val apiKey = getAdminKey(context)
-        if (apiKey.isEmpty()) return Result.failure(Exception("NO_KEY"))
+        if (apiKey.isEmpty()) return Result.failure(Exception("Chưa cài đặt Admin Key"))
 
         return try {
             val req = Request.Builder()
@@ -124,7 +131,7 @@ object UrlShortenerManager {
 
     fun updateLink(context: Context, code: String, newUrl: String?, expiresMs: Long?): Result<Boolean> {
         val apiKey = getAdminKey(context)
-        if (apiKey.isEmpty()) return Result.failure(Exception("NO_KEY"))
+        if (apiKey.isEmpty()) return Result.failure(Exception("Chưa có Admin Key"))
 
         return try {
             val json = JSONObject().apply {
@@ -142,7 +149,7 @@ object UrlShortenerManager {
             client.newCall(req).execute().use { res ->
                 if (res.code == 401) return Result.failure(Exception("Sai key (401)"))
                 if (!res.isSuccessful) {
-                    val bodyStr = res.body?.string() ?: ""
+                    val bodyStr = res.body?.string().orEmpty()
                     val resJson = JSONObject(if (bodyStr.startsWith("{")) bodyStr else "{}")
                     val err = resJson.optString("error", "Lỗi sửa (${res.code})")
                     return Result.failure(Exception(err))
@@ -156,7 +163,7 @@ object UrlShortenerManager {
 
     fun deleteLink(context: Context, code: String): Result<Boolean> {
         val apiKey = getAdminKey(context)
-        if (apiKey.isEmpty()) return Result.failure(Exception("NO_KEY"))
+        if (apiKey.isEmpty()) return Result.failure(Exception("Chưa có Admin Key"))
 
         return try {
             val req = Request.Builder()
@@ -168,7 +175,7 @@ object UrlShortenerManager {
             client.newCall(req).execute().use { res ->
                 if (res.code == 401) return Result.failure(Exception("Sai key (401)"))
                 if (!res.isSuccessful) {
-                    val bodyStr = res.body?.string() ?: ""
+                    val bodyStr = res.body?.string().orEmpty()
                     val resJson = JSONObject(if (bodyStr.startsWith("{")) bodyStr else "{}")
                     val err = resJson.optString("error", "Lỗi xóa (${res.code})")
                     return Result.failure(Exception(err))

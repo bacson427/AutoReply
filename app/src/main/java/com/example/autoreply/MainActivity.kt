@@ -522,6 +522,13 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_NUMBER
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(120, 85)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    prefs.edit().putString("max_reply_count", s?.toString()?.trim().orEmpty()).apply()
+                }
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            })
         }
         styleEditText(editMaxReplyCount, "1", 1)
 
@@ -1240,6 +1247,31 @@ class MainActivity : Activity() {
 
                         shortLinksListContainer.addView(rowCard)
                     }
+                }.onFailure { err ->
+                    val errMsg = err.message ?: "Chưa cài đặt Admin Key"
+                    val errBox = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        setPadding(20, 20, 20, 20)
+                    }
+                    val tvErr = TextView(this@MainActivity).apply {
+                        text = "⚠️ $errMsg"
+                        setTextColor(Color.parseColor("#F87171"))
+                        textSize = 12f
+                        gravity = Gravity.CENTER
+                    }
+                    val btnFixKey = Button(this@MainActivity).apply {
+                        text = "🔑 NHẬP ADMIN KEY"
+                        background = createGlassBg("#1E293B", "#38BDF8", 0.7f, 16f)
+                        setTextColor(Color.parseColor("#38BDF8"))
+                        textSize = 11f
+                        paint.isFakeBoldText = true
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 85).apply { setMargins(0, 15, 0, 0) }
+                        setOnClickListener { showAdminKeyDialog() }
+                    }
+                    errBox.addView(tvErr)
+                    errBox.addView(btnFixKey)
+                    shortLinksListContainer.addView(errBox)
                 }
             }
         }

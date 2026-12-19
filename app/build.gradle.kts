@@ -1,6 +1,16 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
 }
+
+val localProperties = Properties().apply {
+    val localPropertiesFile = rootProject.file("local.properties")
+    if (localPropertiesFile.exists()) {
+        localPropertiesFile.inputStream().use { load(it) }
+    }
+}
+val botSecret = localProperties.getProperty("BOT_SECRET") ?: "nguyenbacson04022007"
 
 android {
     namespace = "com.example.autoreply"
@@ -33,7 +43,7 @@ android {
 
     buildTypes {
         release {
-            buildConfigField("String", "BOT_SECRET", "\"nguyenbacson04022007\"")
+            buildConfigField("String", "BOT_SECRET", "\"$botSecret\"")
             signingConfig = signingConfigs.getByName("debug_keystore")
             optimization {
                 enable = true
@@ -41,7 +51,7 @@ android {
             }
         }
         debug {
-            buildConfigField("String", "BOT_SECRET", "\"nguyenbacson04022007\"")
+            buildConfigField("String", "BOT_SECRET", "\"$botSecret\"")
             signingConfig = signingConfigs.getByName("debug_keystore")
         }
     }

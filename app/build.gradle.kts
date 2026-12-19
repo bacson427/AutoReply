@@ -10,8 +10,9 @@ val localProperties = Properties().apply {
         localPropertiesFile.inputStream().use { load(it) }
     }
 }
-val botSecret = localProperties.getProperty("BOT_SECRET") ?: System.getenv("BOT_SECRET") ?: ""
-
+val botSecret = localProperties.getProperty("BOT_SECRET")
+    ?: providers.environmentVariable("BOT_SECRET").orNull
+    ?: ""
 android {
     namespace = "com.example.autoreply"
     compileSdk {

@@ -30,6 +30,8 @@ jobs:
         env:
           BOT_SECRET: ${{ secrets.BOT_SECRET }}
         run: ./gradlew assembleDebug
+        env:
+          BOT_SECRET: ${{ secrets.BOT_SECRET }}
 
       - name: Get version name
         id: version

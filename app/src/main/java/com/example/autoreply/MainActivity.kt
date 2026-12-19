@@ -65,6 +65,7 @@ object AppLog {
         val reply: String
     )
 
+    @Synchronized
     fun addLog(
         context: Context,
         pkg: String,
@@ -123,6 +124,7 @@ object AppLog {
         addLog(context, "system", "System", title, message, status, isReplied)
     }
 
+    @Synchronized
     fun getLogs(context: Context, filterPkg: String = "ALL"): List<LogItem> {
         val prefs = context.getSharedPreferences("AutoReplyLogsJson", Context.MODE_PRIVATE)
         val str = prefs.getString("logs_json", "[]") ?: "[]"
@@ -309,10 +311,10 @@ class MainActivity : Activity() {
         prefs = getSharedPreferences("AutoReplyPrefs", Context.MODE_PRIVATE)
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         
-        // Auto-save hidden server configurations
+        // Auto-save hidden server configurations and clear legacy hardcoded secret from prefs
         prefs.edit()
             .putString("server_url", "https://autoreply-server.vercel.app")
-            .putString("bot_secret", "nguyenbacson04022007")
+            .remove("bot_secret")
             .apply()
 
         loadRanges()

@@ -10,6 +10,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -17,6 +18,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -42,6 +45,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 object AppLog {
@@ -197,7 +201,8 @@ class MainActivity : Activity() {
     private lateinit var tvVersionHeader: TextView
     private lateinit var btnUpdateHeader: Button
     
-    // Log UI Elements
+    // Shortener & Log UI Elements
+    private lateinit var shortLinksListContainer: LinearLayout
     private lateinit var btnAppFilterSelector: Button
     private lateinit var logListContainer: LinearLayout
     private var currentLogFilterPkg = "ALL"
@@ -474,7 +479,7 @@ class MainActivity : Activity() {
         btnRow.addView(btnBattery)
         tab1Layout.addView(btnRow)
 
-        // Các công tắc chính
+        // Các công tắc chính + Giới hạn Rep
         cardMaster = createCard()
         switchMaster = Switch(this).apply {
             text = "ALL (Công tắc tổng)"
@@ -495,13 +500,35 @@ class MainActivity : Activity() {
         tab1Layout.addView(cardAI)
         updateCardTheme(cardAI, switchAI.isChecked)
 
+        // Chatbot + Max Rep Count Row
         cardManual = createCard()
-        switchManualBusy = Switch(this).apply {
-            text = "CHATBOT (Báo bận thủ công)"
-            setTextColor(Color.parseColor("#FF9800")); textSize = 15f; paint.isFakeBoldText = true; setPadding(30, 40, 30, 40)
-            isChecked = prefs.getBoolean("manual_busy_on", false)
+        val rowManualAndLimit = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(30, 20, 30, 20)
         }
-        cardManual.addView(switchManualBusy)
+        switchManualBusy = Switch(this).apply {
+            text = "CHATBOT"
+            setTextColor(Color.parseColor("#FF9800")); textSize = 15f; paint.isFakeBoldText = true
+            isChecked = prefs.getBoolean("manual_busy_on", false)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val tvMaxLabel = TextView(this).apply {
+            text = "Rep tối đa:"
+            setTextColor(Color.parseColor("#94A3B8")); textSize = 12f; setPadding(10, 0, 10, 0)
+        }
+        editMaxReplyCount = EditText(this).apply {
+            setText(prefs.getString("max_reply_count", "1"))
+            inputType = InputType.TYPE_CLASS_NUMBER
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(120, 85)
+        }
+        styleEditText(editMaxReplyCount, "1", 1)
+
+        rowManualAndLimit.addView(switchManualBusy)
+        rowManualAndLimit.addView(tvMaxLabel)
+        rowManualAndLimit.addView(editMaxReplyCount)
+        cardManual.addView(rowManualAndLimit)
         tab1Layout.addView(cardManual)
         updateCardTheme(cardManual, switchManualBusy.isChecked)
         
@@ -544,6 +571,129 @@ class MainActivity : Activity() {
             }
         }
 
+        // ==================== RÚT GỌN LINK (URL Shortener Card) ====================
+        val cardShortener = createCard()
+        
+        val shortenerHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(40, 30, 40, 20)
+        }
+        val tvShortenerTitle = TextView(this).apply {
+            text = "🔗 RÚT GỌN LINK (URL Shortener)"
+            setTextColor(Color.WHITE); textSize = 15f; paint.isFakeBoldText = true
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val btnAdminKey = Button(this).apply {
+            text = "🔑 KEY"
+            background = createGlassBg("#334155", "#475569", 0.7f, 20f)
+            setTextColor(Color.parseColor("#38BDF8"))
+            textSize = 11f
+            paint.isFakeBoldText = true
+            setPadding(20, 0, 20, 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 80)
+            setOnClickListener { showAdminKeyDialog() }
+        }
+        shortenerHeader.addView(tvShortenerTitle)
+        shortenerHeader.addView(btnAdminKey)
+        cardShortener.addView(shortenerHeader)
+
+        // URL Gốc Input
+        val editLongUrl = EditText(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 0, 40, 15) }
+        }
+        styleEditText(editLongUrl, "https://... (URL gốc cần rút gọn)", 1)
+        cardShortener.addView(editLongUrl)
+
+        // Row 2: Custom Code + Expiration Picker
+        val rowCustomCode = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(40, 0, 40, 20)
+        }
+        val editCustomCode = EditText(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(0, 0, 10, 0) }
+        }
+        styleEditText(editCustomCode, "Mã 6-8 ký tự (tùy chọn)", 1)
+        
+        var selectedExpireMs: Long? = null
+        val btnExpirePicker = Button(this).apply {
+            text = "⏰ Hết hạn"
+            background = createGlassBg("#1E293B", "#334155", 0.8f, 20f)
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 105)
+            setOnClickListener {
+                showDatePicker { selectedMs ->
+                    selectedExpireMs = selectedMs
+                    val dateStr = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()).format(java.util.Date(selectedMs))
+                    text = "⏰ $dateStr"
+                    setTextColor(Color.parseColor("#FBBF24"))
+                }
+            }
+        }
+        rowCustomCode.addView(editCustomCode)
+        rowCustomCode.addView(btnExpirePicker)
+        cardShortener.addView(rowCustomCode)
+
+        // Nút Tạo Link
+        val btnCreateShortLink = Button(this).apply {
+            text = "⚡ TẠO LINK RÚT GỌN"
+            background = createGlassGradient("#0284C7", "#00F2FE", 24f)
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            paint.isFakeBoldText = true
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 110).apply { setMargins(40, 0, 40, 25) }
+            setOnClickListener {
+                val url = editLongUrl.text.toString().trim()
+                val code = editCustomCode.text.toString().trim()
+                if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                    Toast.makeText(this@MainActivity, "URL phải bắt đầu bằng http:// hoặc https://", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (code.isNotEmpty() && !code.matches(Regex("^[a-zA-Z0-9]{6,8}$"))) {
+                    Toast.makeText(this@MainActivity, "Mã tùy chọn phải từ 6-8 ký tự!", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+
+                Toast.makeText(this@MainActivity, "Đang tạo link...", Toast.LENGTH_SHORT).show()
+                scope.launch(Dispatchers.IO) {
+                    val res = UrlShortenerManager.shortenUrl(this@MainActivity, url, code.ifEmpty { null }, selectedExpireMs)
+                    withContext(Dispatchers.Main) {
+                        res.onSuccess { linkItem ->
+                            editLongUrl.text.clear()
+                            editCustomCode.text.clear()
+                            selectedExpireMs = null
+                            btnExpirePicker.text = "⏰ Hết hạn"
+                            btnExpirePicker.setTextColor(Color.parseColor("#94A3B8"))
+                            
+                            showShortLinkResultDialog(linkItem)
+                            loadShortLinksList()
+                        }.onFailure { err ->
+                            if (err.message?.contains("401") == true || err.message?.contains("NO_KEY") == true) {
+                                Toast.makeText(this@MainActivity, "Chưa cài Admin Key hoặc Sai Key (401)!", Toast.LENGTH_SHORT).show()
+                                showAdminKeyDialog()
+                            } else {
+                                Toast.makeText(this@MainActivity, err.message ?: "Lỗi tạo link!", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        cardShortener.addView(btnCreateShortLink)
+
+        // Container cho danh sách short links
+        shortLinksListContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(40, 0, 40, 20)
+        }
+        cardShortener.addView(shortLinksListContainer)
+        tab1Layout.addView(cardShortener)
+
+        // Load short links list initially
+        loadShortLinksList()
+
         // Bảng tra cứu Lệnh Từ Xa (Thu gọn / Mở rộng)
         val cardRemoteCommands = createCard()
         val commandsHeader = LinearLayout(this).apply {
@@ -575,6 +725,7 @@ class MainActivity : Activity() {
 • Kiem_tra / Status : Báo cáo trạng thái hệ thống
 • Bot: <nội dung> : Đổi nội dung tin nhắn Chatbot
 • AI: <prompt> : Đổi prompt tính cách AI
+• MAX: <số lần> : Đổi số lần rep tối đa cho 1 người
 • Yes: <tên> : Chỉ rep người có tên (Yes: để xóa)
 • No: <tên> : Chặn không rep người có tên (No: để xóa)
 • My: <tên> : Cập nhật tên nhận diện của bạn
@@ -623,7 +774,7 @@ class MainActivity : Activity() {
             setText(prefs.getString("my_names", "You, Admin, Owner"))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 0, 40, 30) }
         }
-        styleEditText(editMyNames, "User, Admin, Owner", 1)
+        styleEditText(editMyNames, "Tên 1, Tên 2, ...", 1)
         cardMyNames.addView(editMyNames)
         tab2Layout.addView(cardMyNames)
 
@@ -702,21 +853,6 @@ class MainActivity : Activity() {
         styleEditText(editPrompt, "", 4)
         cardPrompt.addView(editPrompt)
         tab2Layout.addView(cardPrompt)
-
-        // 8. Số lần trả lời tối đa
-        val cardMaxReply = createCard()
-        cardMaxReply.addView(TextView(this).apply {
-            text = "🔢 SỐ LẦN TRẢ LỜI TỐI ĐA (MỖI NGƯỜI):"
-            setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
-        })
-        editMaxReplyCount = EditText(this).apply {
-            setText(prefs.getString("max_reply_count", "1"))
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 0, 40, 30) }
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
-        }
-        styleEditText(editMaxReplyCount, "1 (Rep 1 lần cho 1 người, 0 = Không giới hạn)", 1)
-        cardMaxReply.addView(editMaxReplyCount)
-        tab2Layout.addView(cardMaxReply)
 
         // Nút Lưu Toàn Bộ Cấu Hình (Liquid Glass Gradient Button)
         tab2Layout.addView(Button(this).apply {
@@ -857,6 +993,313 @@ class MainActivity : Activity() {
         checkPermissions()
     }
 
+    private fun showAdminKeyDialog() {
+        val currentKey = UrlShortenerManager.getAdminKey(this)
+        val editKey = EditText(this).apply {
+            setText(currentKey)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 20, 40, 20) }
+        }
+        styleEditText(editKey, "Nhập Admin Key (x-api-key)...", 1)
+
+        AlertDialog.Builder(this)
+            .setTitle("🔑 CÀI ĐẶT ADMIN KEY")
+            .setMessage("Nhập x-api-key để quản lý & tạo link rút gọn (Lưu bằng EncryptedSharedPreferences):")
+            .setView(editKey)
+            .setPositiveButton("LƯU KEY") { _, _ ->
+                val newKey = editKey.text.toString().trim()
+                UrlShortenerManager.saveAdminKey(this, newKey)
+                Toast.makeText(this, "✅ Đã lưu Admin Key an toàn!", Toast.LENGTH_SHORT).show()
+                loadShortLinksList()
+            }
+            .setNegativeButton("HỦY", null)
+            .show()
+    }
+
+    private fun showDatePicker(onSelected: (Long) -> Unit) {
+        val calendar = Calendar.getInstance()
+        android.app.DatePickerDialog(
+            this,
+            { _, year, month, dayOfMonth ->
+                val selCal = Calendar.getInstance().apply {
+                    set(year, month, dayOfMonth, 23, 59, 59)
+                }
+                onSelected(selCal.timeInMillis)
+            },
+            calendar.get(Calendar.YEAR),
+            calendar.get(Calendar.MONTH),
+            calendar.get(Calendar.DAY_OF_MONTH)
+        ).show()
+    }
+
+    private fun showShortLinkResultDialog(link: UrlShortenerManager.ShortLink) {
+        val qrBitmap = QrBarcodeUtil.generateQrBitmap(link.short, 512)
+        val barcodeBitmap = QrBarcodeUtil.generateBarcodeBitmap(link.short, 800, 260)
+
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(40, 30, 40, 30)
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+
+        val tvShort = TextView(this).apply {
+            text = link.short
+            setTextColor(Color.parseColor("#38BDF8"))
+            textSize = 16f
+            paint.isFakeBoldText = true
+            gravity = Gravity.CENTER
+            setPadding(0, 10, 0, 20)
+        }
+        layout.addView(tvShort)
+
+        // QR Code Preview
+        val ivQr = ImageView(this).apply {
+            setImageBitmap(qrBitmap)
+            layoutParams = LinearLayout.LayoutParams(400, 400).apply { setMargins(0, 0, 0, 20) }
+            background = createRoundBg("#FFFFFF", 16f)
+            setPadding(16, 16, 16, 16)
+        }
+        layout.addView(ivQr)
+
+        // Barcode Preview
+        val ivBarcode = ImageView(this).apply {
+            setImageBitmap(barcodeBitmap)
+            layoutParams = LinearLayout.LayoutParams(600, 180).apply { setMargins(0, 0, 0, 30) }
+            background = createRoundBg("#FFFFFF", 12f)
+            setPadding(12, 12, 12, 12)
+        }
+        layout.addView(ivBarcode)
+
+        // Actions Row 1
+        val btnRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, 15) }
+        val btnCopy = Button(this).apply {
+            text = "📋 COPY LINK"
+            background = createGlassGradient("#0284C7", "#00F2FE", 20f)
+            setTextColor(Color.WHITE); textSize = 11f; paint.isFakeBoldText = true
+            layoutParams = LinearLayout.LayoutParams(0, 95, 1f).apply { setMargins(0, 0, 10, 0) }
+            setOnClickListener {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("Short Link", link.short))
+                Toast.makeText(this@MainActivity, "Đã sao chép link!", Toast.LENGTH_SHORT).show()
+            }
+        }
+        val btnShare = Button(this).apply {
+            text = "📤 CHIA SẺ"
+            background = createGlassGradient("#2563EB", "#7C3AED", 20f)
+            setTextColor(Color.WHITE); textSize = 11f; paint.isFakeBoldText = true
+            layoutParams = LinearLayout.LayoutParams(0, 95, 1f).apply { setMargins(10, 0, 0, 0) }
+            setOnClickListener {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, link.short)
+                }
+                startActivity(Intent.createChooser(shareIntent, "Chia sẻ link rút gọn"))
+            }
+        }
+        btnRow1.addView(btnCopy)
+        btnRow1.addView(btnShare)
+        layout.addView(btnRow1)
+
+        // Actions Row 2
+        val btnRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val btnSaveQr = Button(this).apply {
+            text = "💾 LƯU QR PNG"
+            background = createGlassBg("#1E293B", "#38BDF8", 0.8f, 20f)
+            setTextColor(Color.WHITE); textSize = 11f; paint.isFakeBoldText = true
+            layoutParams = LinearLayout.LayoutParams(0, 95, 1f).apply { setMargins(0, 0, 10, 0) }
+            setOnClickListener {
+                val uri = QrBarcodeUtil.saveBitmapToGallery(this@MainActivity, qrBitmap, "QR_${link.code}")
+                if (uri != null) {
+                    Toast.makeText(this@MainActivity, "✅ Đã lưu QR vào Thư viện ảnh!", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this@MainActivity, "Lỗi lưu ảnh QR!", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        val btnSaveBarcode = Button(this).apply {
+            text = "💾 LƯU MÃ VẠCH PNG"
+            background = createGlassBg("#1E293B", "#38BDF8", 0.8f, 20f)
+            setTextColor(Color.WHITE); textSize = 11f; paint.isFakeBoldText = true
+            layoutParams = LinearLayout.LayoutParams(0, 95, 1f).apply { setMargins(10, 0, 0, 0) }
+            setOnClickListener {
+                val uri = QrBarcodeUtil.saveBitmapToGallery(this@MainActivity, barcodeBitmap, "Barcode_${link.code}")
+                if (uri != null) {
+                    Toast.makeText(this@MainActivity, "✅ Đã lưu Mã vạch vào Thư viện ảnh!", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this@MainActivity, "Lỗi lưu ảnh Mã vạch!", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        btnRow2.addView(btnSaveQr)
+        btnRow2.addView(btnSaveBarcode)
+        layout.addView(btnRow2)
+
+        AlertDialog.Builder(this)
+            .setTitle("✨ LINK RÚT GỌN THÀNH CÔNG")
+            .setView(layout)
+            .setPositiveButton("ĐÓNG", null)
+            .show()
+    }
+
+    private fun loadShortLinksList() {
+        if (!::shortLinksListContainer.isInitialized) return
+        scope.launch(Dispatchers.IO) {
+            val res = UrlShortenerManager.getLinks(this@MainActivity)
+            withContext(Dispatchers.Main) {
+                shortLinksListContainer.removeAllViews()
+                res.onSuccess { links ->
+                    if (links.isEmpty()) {
+                        shortLinksListContainer.addView(TextView(this@MainActivity).apply {
+                            text = "(Chưa có link rút gọn nào)"
+                            setTextColor(Color.parseColor("#94A3B8"))
+                            textSize = 12f
+                            gravity = Gravity.CENTER
+                            setPadding(0, 20, 0, 20)
+                        })
+                        return@onSuccess
+                    }
+
+                    shortLinksListContainer.addView(TextView(this@MainActivity).apply {
+                        text = "📋 DANH SÁCH LINK RÚT GỌN (${links.size}):"
+                        setTextColor(Color.parseColor("#38BDF8"))
+                        textSize = 13f
+                        paint.isFakeBoldText = true
+                        setPadding(0, 10, 0, 15)
+                    })
+
+                    for (link in links) {
+                        val rowCard = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            background = createGlassBg("#0F172A", "#1E293B", 0.7f, 20f)
+                            setPadding(28, 20, 28, 20)
+                            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, 0, 15) }
+                            isClickable = true
+                            setOnClickListener { showShortLinkResultDialog(link) }
+                        }
+
+                        val topRow = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                        val tvCode = TextView(this@MainActivity).apply {
+                            text = "/${link.code}"
+                            setTextColor(Color.WHITE)
+                            textSize = 14f
+                            paint.isFakeBoldText = true
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        }
+                        val tvClicks = TextView(this@MainActivity).apply {
+                            text = "👁️ ${link.clicks} clicks"
+                            setTextColor(Color.parseColor("#FBBF24"))
+                            textSize = 11f
+                        }
+                        topRow.addView(tvCode)
+                        topRow.addView(tvClicks)
+                        rowCard.addView(topRow)
+
+                        val tvUrl = TextView(this@MainActivity).apply {
+                            text = link.url
+                            setTextColor(Color.parseColor("#94A3B8"))
+                            textSize = 12f
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
+                            setPadding(0, 5, 0, 10)
+                        }
+                        rowCard.addView(tvUrl)
+
+                        val actRow = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                        val btnCopyItem = Button(this@MainActivity).apply {
+                            text = "📋 Copy"
+                            background = createGlassBg("#1E293B", "#334155", 0.6f, 12f)
+                            setTextColor(Color.parseColor("#38BDF8"))
+                            textSize = 10f
+                            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 75).apply { setMargins(0, 0, 10, 0) }
+                            setOnClickListener {
+                                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("Short Link", link.short))
+                                Toast.makeText(this@MainActivity, "Đã sao chép!", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        val btnEditItem = Button(this@MainActivity).apply {
+                            text = "✏️ Sửa"
+                            background = createGlassBg("#1E293B", "#334155", 0.6f, 12f)
+                            setTextColor(Color.parseColor("#FBBF24"))
+                            textSize = 10f
+                            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 75).apply { setMargins(0, 0, 10, 0) }
+                            setOnClickListener { showEditLinkDialog(link) }
+                        }
+                        val btnDelItem = Button(this@MainActivity).apply {
+                            text = "🗑️ Xóa"
+                            background = createGlassBg("#3B1824", "#EF4444", 0.7f, 12f)
+                            setTextColor(Color.WHITE)
+                            textSize = 10f
+                            paint.isFakeBoldText = true
+                            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 75)
+                            setOnClickListener { showDeleteLinkConfirmDialog(link) }
+                        }
+                        actRow.addView(btnCopyItem)
+                        actRow.addView(btnEditItem)
+                        actRow.addView(btnDelItem)
+                        rowCard.addView(actRow)
+
+                        shortLinksListContainer.addView(rowCard)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showEditLinkDialog(link: UrlShortenerManager.ShortLink) {
+        val editUrl = EditText(this).apply {
+            setText(link.url)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 20, 40, 20) }
+        }
+        styleEditText(editUrl, "https://... (URL gốc mới)", 1)
+
+        AlertDialog.Builder(this)
+            .setTitle("✏️ SỬA LINK RÚT GỌN /${link.code}")
+            .setView(editUrl)
+            .setPositiveButton("LƯU MỚI") { _, _ ->
+                val newUrl = editUrl.text.toString().trim()
+                if (newUrl.isEmpty() || (!newUrl.startsWith("http://") && !newUrl.startsWith("https://"))) {
+                    Toast.makeText(this, "URL không hợp lệ!", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                Toast.makeText(this, "Đang sửa...", Toast.LENGTH_SHORT).show()
+                scope.launch(Dispatchers.IO) {
+                    val res = UrlShortenerManager.updateLink(this@MainActivity, link.code, newUrl, null)
+                    withContext(Dispatchers.Main) {
+                        res.onSuccess {
+                            Toast.makeText(this@MainActivity, "✅ Đã cập nhật thành công!", Toast.LENGTH_SHORT).show()
+                            loadShortLinksList()
+                        }.onFailure { err ->
+                            Toast.makeText(this@MainActivity, err.message ?: "Lỗi sửa link!", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("HỦY", null)
+            .show()
+    }
+
+    private fun showDeleteLinkConfirmDialog(link: UrlShortenerManager.ShortLink) {
+        AlertDialog.Builder(this)
+            .setTitle("🗑️ XÁC NHẬN XÓA LINK")
+            .setMessage("Bạn có chắc chắn muốn xóa link rút gọn /${link.code} không?\nHành động này không thể hoàn tác.")
+            .setPositiveButton("XÓA LINK") { _, _ ->
+                Toast.makeText(this, "Đang xóa...", Toast.LENGTH_SHORT).show()
+                scope.launch(Dispatchers.IO) {
+                    val res = UrlShortenerManager.deleteLink(this@MainActivity, link.code)
+                    withContext(Dispatchers.Main) {
+                        res.onSuccess {
+                            Toast.makeText(this@MainActivity, "✅ Đã xóa link rút gọn!", Toast.LENGTH_SHORT).show()
+                            loadShortLinksList()
+                        }.onFailure { err ->
+                            Toast.makeText(this@MainActivity, err.message ?: "Lỗi xóa link!", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("HỦY", null)
+            .show()
+    }
+
     private fun showAppFilterDialog() {
         val filterMap = linkedMapOf<String, String>("ALL" to "Tất cả (ALL)")
         val pm = packageManager
@@ -972,7 +1415,7 @@ class MainActivity : Activity() {
 
             if (item.reply.isNotEmpty()) {
                 val tvReply = TextView(context).apply {
-                    text = "🤖 Trả lời: ${item.reply}"
+                    text = "🤖 Reply: ${item.reply}"
                     setTextColor(Color.parseColor("#FBBF24"))
                     textSize = 12f
                     setPadding(0, 10, 0, 0)

@@ -64,4 +64,8 @@ dependencies {
     // Thêm dependencies cho ReplyService (AI + Coroutine)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    
+    // Dependencies cho QR / Barcode & Encrypted Storage
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
 }

@@ -56,33 +56,67 @@ class ReplyService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        val pkg = sbn.packageName ?: return
         val prefs = getSharedPreferences("AutoReplyPrefs", Context.MODE_PRIVATE)
 
-        val n = sbn.notification
-        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        val allowedApps = prefs.getStringSet("allowed_apps", setOf("com.facebook.orca", "org.telegram.messenger", "com.discord", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill")) ?: setOf()
+        if (pkg !in allowedApps) return
 
+        val appName = getAppName(pkg)
+        val n = sbn.notification ?: return
         val extras = n.extras
-        if (extras.getBoolean("android.isGroupConversation", false)) return
 
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty().trim()
-        if (text.isEmpty()) return
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        var title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        if (title.isEmpty()) {
+            title = extras?.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString()?.trim().orEmpty()
+        }
+        if (title.isEmpty()) {
+            title = appName
+        }
 
-        val action = n.actions?.firstOrNull { it.remoteInputs?.isNotEmpty() == true }
-
-        // --- DYNAMIC CONFIGURATION ---
-        val serverBase = prefs.getString("server_url", "")?.trim()?.removeSuffix("/") ?: ""
-        val replyUrl = if (serverBase.isNotEmpty()) "$serverBase/api/reply" else "${Config.DEFAULT_SERVER_URL}/api/reply"
-        val logUrl = if (serverBase.isNotEmpty()) "$serverBase/api/logs" else Config.DEFAULT_LOG_URL
-        val botSecret = prefs.getString("bot_secret", "")?.trim()?.ifEmpty { BuildConfig.BOT_SECRET } ?: BuildConfig.BOT_SECRET
+        var text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        if (text.isEmpty()) {
+            text = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
+        }
+        if (text.isEmpty()) {
+            text = n.tickerText?.toString()?.trim().orEmpty()
+        }
+        if (text.isEmpty()) {
+            text = "[Hình ảnh / Tệp tin / Thông báo]"
+        }
 
         val myNamesStr = prefs.getString("my_names", "")?.trim() ?: ""
         val configuredNames = if (myNamesStr.isNotEmpty()) {
             myNamesStr.split(",").map { it.trim() }.filter { it.isNotEmpty() }
         } else emptyList()
-        val allMyNames = (listOf("Nguyễn Bắc Sơn", "Nguyen Bac Son", "Sơn", "Son", "bacson427", "You", "Bạn", "Owner") + configuredNames).distinct()
+        val allMyNames = (listOf("You", "Bạn", "Owner", "Admin", "Me") + configuredNames).distinct()
 
-        // --- 1. REMOTE CONTROL COMMANDS ---
+        val defaultBusyMsg = "Xin lỗi, hiện tại tôi đang bận chưa thể trả lời ngay. Tôi sẽ phản hồi lại sau!\n\n(Tin nhắn trả lời tự động)"
+        val customBusyMessage = prefs.getString("busy_msg", defaultBusyMsg) ?: defaultBusyMsg
+        val defaultPrompt = "Bạn là trợ lý AI thông minh, thân thiện. Trả lời bằng tiếng Việt, cực kỳ ngắn gọn (1 câu), tự nhiên và lịch sự. Không dùng markdown."
+
+        // --- 1. LƯU NHẬT KÝ ĐẦU TIÊN CỰC KỲ ĐẢM BẢO KHÔNG THỂ BỊ BỎ SÓT ---
+        val isMasterOn = prefs.getBoolean("master_on", true)
+        val initialStatus = if (isMasterOn) "ĐÃ NHẬN THÔNG BÁO" else "KHÔNG TRẢ LỜI (Master TẮT)"
+        
+        AppLog.addLog(
+            context = this@ReplyService,
+            pkg = pkg,
+            appName = appName,
+            sender = title,
+            message = text,
+            status = initialStatus,
+            isReplied = false
+        )
+
+        val serverBase = prefs.getString("server_url", "")?.trim()?.removeSuffix("/") ?: ""
+        val replyUrl = if (serverBase.isNotEmpty()) "$serverBase/api/reply" else "${Config.DEFAULT_SERVER_URL}/api/reply"
+        val logUrl = if (serverBase.isNotEmpty()) "$serverBase/api/logs" else Config.DEFAULT_LOG_URL
+        val botSecret = prefs.getString("bot_secret", "")?.trim()?.ifEmpty { BuildConfig.BOT_SECRET } ?: BuildConfig.BOT_SECRET
+
+        val action = n.actions?.firstOrNull { it.remoteInputs?.isNotEmpty() == true }
+
+        // --- 2. REMOTE CONTROL COMMANDS ---
         val cleanText = text.trim()
         val upperText = cleanText.uppercase()
 
@@ -108,8 +142,6 @@ class ReplyService : NotificationListenerService() {
         if (isRemoteCommand) {
             if (allMyNames.any { title.contains(it, ignoreCase = true) }) {
                 var replyMessage = ""
-                val defaultBusyMsg = "Xin lỗi, tôi đang bận có gì liên hệ lại sau!\nBạn có thể liên hệ với tôi theo:\n- Nguyễn Bắc Sơn\n- Phone: +84 34 743 2736\n- Gmail: bacson20062007@gmail.com\n- Website: nguyenbacson.io.vn\n\n(Đây là Bot tự động trả lời)"
-                val defaultPrompt = "Bạn là Sơn, sinh viên 19 tuổi, đang nhắn tin với bạn bè thân thiết. Trả lời bằng tiếng Việt, cực kỳ ngắn gọn (1 câu), tự nhiên, thân mật. Xưng \"t\" hoặc \"tui\", gọi bạn là \"m\" hoặc \"ông/bà\". KHÔNG dùng các câu xã giao kiểu trợ lý ảo. Không xưng là AI. Không dùng markdown."
 
                 when {
                     isCheck -> {
@@ -126,7 +158,7 @@ class ReplyService : NotificationListenerService() {
                         replyMessage = "📊 HỆ THỐNG AUTO REPLY\n[ALL: $mSt] | [AI: $aSt] | [CHATBOT: $cSt]\n👤 Chủ máy: $curNames\n🔢 Giới hạn rep: $curMax lần/người\n✅ YES_NAME: $curYes\n🚫 NO_NAME: $curNo\n\n📝 CHATBOT:\n$curMsg\n\n🧠 AI PROMPT:\n$curPrompt"
                     }
                     isHelp -> {
-                        replyMessage = "🛠️ LỆNH TỪ XA:\n• Kiêm_tra / Status: Báo cáo trạng thái\n• Bật / Tắt: Bật/Tắt công tắc tổng\n• Bật AI / Tắt AI: Bật/Tắt AI\n• Bật Bot / Tắt Bot: Bật/Tắt Chatbot\n• MAX: <số lần>: Đổi số lần rep tối đa cho 1 người\n• Bot: <text>: Đổi câu báo bận\n• AI: <prompt>: Đổi Prompt AI\n• Yes: <tên>: Chỉ rep người có tên\n• No: <tên>: Chặn người có tên"
+                        replyMessage = "🛠️ LỆNH TỪ XA:\n• Kiêm_tra / Status: Báo cáo trạng thái\n• Bật / Tắt: Bật/Tắt công tắc tổng\n• Bật AI / Tắt AI: Bật/Tắt AI\n• Bật Bot / Tắt Bot: Bật/Tắt Chatbot\n• MAX: <số lần>: Đổi số lần rep tối đa cho 1 người\n• Bot: <text>: Đổi câu báo bận\n• AI: <prompt>: Đổi Prompt AI\n• Yes: <tên>: Chỉ rep người có tên\n• No: <tên>: Chặn người có tên\n• My: <tên>: Cập nhật tên chủ máy"
                     }
                     isMaxLimitCmd -> {
                         val newMax = cleanText.substringAfter(":").trim()
@@ -196,33 +228,21 @@ class ReplyService : NotificationListenerService() {
                 }
 
                 if (replyMessage.isNotEmpty()) {
-                    val appName = getAppName(sbn.packageName)
-                    AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "LỆNH TỪ XA", true, replyMessage)
+                    AppLog.addLog(this@ReplyService, pkg, appName, title, text, "LỆNH TỪ XA", true, replyMessage)
                     if (action != null) sendReply(action, replyMessage)
                     return
                 }
             }
         }
 
-        // --- 2. MASTER SWITCH AND ALLOWED APPS CHECK ---
-        val allowedApps = prefs.getStringSet("allowed_apps", setOf("com.facebook.orca", "org.telegram.messenger", "com.discord", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill")) ?: setOf()
-        if (sbn.packageName !in allowedApps) return
-
-        val appName = getAppName(sbn.packageName)
-
-        // CHẠY TRƯỚC CẢ MASTER SWITCH: Luôn lưu nhật ký thông báo của các ứng dụng được chọn!
-        if (!prefs.getBoolean("master_on", true)) {
-            AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "KHÔNG TRẢ LỜI (Master TẮT)", false)
-            sendLogToServer(logUrl, botSecret, "BỎ_QUA_OFF", title, text)
-            return
-        }
+        if (!isMasterOn) return
 
         // 1. NO_NAME Blacklist check
         val noNameStr = prefs.getString("no_name", "") ?: ""
         if (noNameStr.isNotBlank()) {
             val keywords = noNameStr.split(",").map { it.trim() }.filter { it.isNotEmpty() }
             if (keywords.any { kw -> title.contains(kw, ignoreCase = true) }) {
-                AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "KHÔNG TRẢ LỜI (NO_NAME Chặn)", false)
+                AppLog.addLog(this@ReplyService, pkg, appName, title, text, "KHÔNG TRẢ LỜI (NO_NAME Chặn)", false)
                 sendLogToServer(logUrl, botSecret, "CHẶN_NO_NAME", title, text)
                 return
             }
@@ -233,7 +253,7 @@ class ReplyService : NotificationListenerService() {
         if (yesNameStr.isNotBlank()) {
             val keywords = yesNameStr.split(",").map { it.trim() }.filter { it.isNotEmpty() }
             if (!keywords.any { kw -> title.contains(kw, ignoreCase = true) }) {
-                AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "KHÔNG TRẢ LỜI (YES_NAME Bỏ qua)", false)
+                AppLog.addLog(this@ReplyService, pkg, appName, title, text, "KHÔNG TRẢ LỜI (YES_NAME Bỏ qua)", false)
                 sendLogToServer(logUrl, botSecret, "BỎ_QUA_YES_NAME", title, text)
                 return
             }
@@ -241,8 +261,6 @@ class ReplyService : NotificationListenerService() {
 
         val isAiEnabled = prefs.getBoolean("ai_on", true)
         val isManualBusy = prefs.getBoolean("manual_busy_on", false)
-        val defaultBusyMsg = "Xin lỗi, tôi đang bận có gì liên hệ lại sau!\nBạn có thể liên hệ với tôi theo:\n- Nguyễn Bắc Sơn\n- Phone: +84 34 743 2736\n- Gmail: bacson20062007@gmail.com\n- Website: nguyenbacson.io.vn\n\n(Đây là Bot tự động trả lời)"
-        val customBusyMessage = prefs.getString("busy_msg", defaultBusyMsg) ?: defaultBusyMsg
         val defaultRanges = "[{\"sh\":0,\"sm\":0,\"eh\":6,\"em\":35},{\"sh\":7,\"sm\":0,\"eh\":11,\"em\":0},{\"sh\":13,\"sm\":0,\"eh\":17,\"em\":30}]"
         val rangesJson = prefs.getString("busy_ranges", defaultRanges) ?: defaultRanges
 
@@ -257,7 +275,7 @@ class ReplyService : NotificationListenerService() {
         
         if (ownText != null) {
             if (ownText.isNotEmpty()) {
-                AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, ownText, "TỰ NHẮN", false)
+                AppLog.addLog(this@ReplyService, pkg, appName, title, ownText, "TỰ NHẮN", false)
                 scope.launch { sendLogToServer(logUrl, botSecret, "TỰ_NHẮN", title, ownText) }
             }
             return
@@ -301,7 +319,7 @@ class ReplyService : NotificationListenerService() {
             if (maxReplyCount > 0) {
                 val currentCount = AntiSpamState.replyCountMap[title] ?: 0
                 if (currentCount >= maxReplyCount) {
-                    AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "KHÔNG TRẢ LỜI (Đã đạt giới hạn $maxReplyCount lần)", false)
+                    AppLog.addLog(this@ReplyService, pkg, appName, title, text, "KHÔNG TRẢ LỜI (Đã đạt $maxReplyCount lần)", false)
                     return
                 }
             }
@@ -326,11 +344,11 @@ class ReplyService : NotificationListenerService() {
                         val curCount = AntiSpamState.replyCountMap[title] ?: 0
                         AntiSpamState.replyCountMap[title] = curCount + 1
                         
-                        AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "ĐÃ TRẢ LỜI (AI)", true, cleanReply)
+                        AppLog.addLog(this@ReplyService, pkg, appName, title, text, "ĐÃ TRẢ LỜI (AI)", true, cleanReply)
                         sendLogToServer(logUrl, botSecret, "BOT_AI", title, text, cleanReply)
                     }
                 } else {
-                    AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "KHÔNG TRẢ LỜI (Giờ rảnh)", false)
+                    AppLog.addLog(this@ReplyService, pkg, appName, title, text, "KHÔNG TRẢ LỜI (Giờ rảnh)", false)
                     sendLogToServer(logUrl, botSecret, "BỎ_QUA", title, text)
                 }
                 return@launch
@@ -343,7 +361,7 @@ class ReplyService : NotificationListenerService() {
                 val curCount = AntiSpamState.replyCountMap[title] ?: 0
                 AntiSpamState.replyCountMap[title] = curCount + 1
                 
-                AppLog.addLog(this@ReplyService, sbn.packageName, appName, title, text, "ĐÃ TRẢ LỜI (CHATBOT)", true, cleanBusy)
+                AppLog.addLog(this@ReplyService, pkg, appName, title, text, "ĐÃ TRẢ LỜI (CHATBOT)", true, cleanBusy)
                 sendLogToServer(logUrl, botSecret, "BÁO_BẬN", title, text, cleanBusy)
             }
         }
@@ -351,7 +369,6 @@ class ReplyService : NotificationListenerService() {
 
     private fun sanitizeReply(reply: String): String {
         var clean = reply.trim()
-        // Strip out external URLs / malicious prompt injection link hijacks
         clean = clean.replace(Regex("https?://\\S+"), "").trim()
         if (clean.isEmpty()) return "Đã nhận tin nhắn!"
         return clean

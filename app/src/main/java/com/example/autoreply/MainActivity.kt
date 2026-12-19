@@ -353,7 +353,7 @@ class MainActivity : Activity() {
         }
         
         val titleView = TextView(this).apply {
-            text = "AUTO REPLY NGUYỄN BẮC SƠN"
+            text = "AUTO REPLY"
             textSize = 15f
             setTextColor(Color.parseColor("#4CAF50"))
             paint.isFakeBoldText = true
@@ -620,10 +620,10 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
         })
         editMyNames = EditText(this).apply {
-            setText(prefs.getString("my_names", "Nguyễn Bắc Sơn, Sơn, Son, bacson427"))
+            setText(prefs.getString("my_names", "You, Admin, Owner"))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 0, 40, 30) }
         }
-        styleEditText(editMyNames, "Nguyễn Bắc Sơn, Sơn, Son, ...", 1)
+        styleEditText(editMyNames, "User, Admin, Owner", 1)
         cardMyNames.addView(editMyNames)
         tab2Layout.addView(cardMyNames)
 
@@ -648,7 +648,7 @@ class MainActivity : Activity() {
             setText(prefs.getString("yes_name", ""))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 0, 40, 30) }
         }
-        styleEditText(editYesName, "Sơn, Bắc Sơn", 2)
+        styleEditText(editYesName, "Tên 1, Tên 2", 2)
         cardYesName.addView(editYesName)
         tab2Layout.addView(cardYesName)
 
@@ -662,7 +662,7 @@ class MainActivity : Activity() {
             setText(prefs.getString("no_name", ""))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 0, 40, 30) }
         }
-        styleEditText(editNoName, "Sếp, Vay Tiền", 2)
+        styleEditText(editNoName, "Spam, Quảng Cáo", 2)
         cardNoName.addView(editNoName)
         tab2Layout.addView(cardNoName)
 
@@ -678,7 +678,7 @@ class MainActivity : Activity() {
         renderTimeRanges()
 
         // 6. Nội dung báo bận
-        val defaultBusyMsg = "Xin lỗi, tôi đang bận có gì liên hệ lại sau!\nBạn có thể liên hệ với tôi theo:\n- Nguyễn Bắc Sơn\n- Phone: +84 34 743 2736\n- Gmail: bacson20062007@gmail.com\n- Website: nguyenbacson.io.vn\n\n(Đây là Bot tự động trả lời)"
+        val defaultBusyMsg = "Xin lỗi, hiện tại tôi đang bận chưa thể trả lời ngay. Tôi sẽ phản hồi lại sau!\n\n(Tin nhắn trả lời tự động)"
         val cardMsg = createCard()
         cardMsg.addView(TextView(this).apply { text = "📝 CHATBOT:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10) })
         editBusyMsg = EditText(this).apply {
@@ -694,7 +694,7 @@ class MainActivity : Activity() {
         cardPrompt.addView(TextView(this).apply {
             text = "🧠 AI PROMPT:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
         })
-        val defaultPrompt = "Bạn là Sơn, sinh viên 19 tuổi, đang nhắn tin với bạn bè thân thiết. Trả lời bằng tiếng Việt, cực kỳ ngắn gọn (1 câu), tự nhiên, thân mật. Xưng \"t\" hoặc \"tui\", gọi bạn là \"m\" hoặc \"ông/bà\". KHÔNG dùng các câu xã giao kiểu trợ lý ảo. Không xưng là AI. Không dùng markdown."
+        val defaultPrompt = "Bạn là trợ lý AI thông minh, thân thiện. Trả lời bằng tiếng Việt, cực kỳ ngắn gọn (1 câu), tự nhiên và lịch sự. Không dùng markdown."
         editPrompt = EditText(this).apply {
             setText(prefs.getString("ai_prompt", defaultPrompt))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 0, 40, 30) }

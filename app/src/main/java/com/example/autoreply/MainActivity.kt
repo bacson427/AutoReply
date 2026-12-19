@@ -12,17 +12,21 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputFilter
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -35,6 +39,9 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -96,8 +103,8 @@ object AppLog {
         val prefs = context.getSharedPreferences("AutoReplyLogsJson", Context.MODE_PRIVATE)
         val oldStr = prefs.getString("logs_json", "[]") ?: "[]"
         val list = mutableListOf<JSONObject>()
-        
-        val cutoff = now - 7 * 24 * 60 * 60 * 1000L // 7 ngày trước (Tự động xóa tin nhắn quá 7 ngày)
+
+        val cutoff = now - 7 * 24 * 60 * 60 * 1000L
 
         try {
             val arr = JSONArray(oldStr)
@@ -138,7 +145,7 @@ object AppLog {
                 val item = arr.getJSONObject(i)
                 val ts = item.optLong("ts", 0L)
                 if (ts < cutoff) continue
-                
+
                 val pkg = item.optString("pkg", "")
                 if (filterPkg != "ALL" && pkg != filterPkg) continue
 
@@ -159,15 +166,16 @@ object AppLog {
             }
         } catch (e: Exception) { e.printStackTrace() }
 
-        return result.reversed() // Tin mới nhất hiển thị trên đầu
+        return result.reversed()
     }
 
     fun load(context: Context): String {
-        return getLogs(context).joinToString("\n\n") { 
+        return getLogs(context).joinToString("\n\n") {
             "${it.date} ${it.time} [${it.appName}] ${it.sender}: ${it.message} (${it.status})"
         }
     }
 
+    @Synchronized
     fun clear(context: Context) {
         context.getSharedPreferences("AutoReplyLogsJson", Context.MODE_PRIVATE).edit().remove("logs_json").apply()
         _logsFlow.tryEmit(Unit)
@@ -178,7 +186,7 @@ object AppLog {
 class MainActivity : Activity() {
     private val scope = CoroutineScope(Dispatchers.Main + Job())
     private lateinit var prefs: SharedPreferences
-    
+
     // UI Elements
     private lateinit var switchMaster: Switch
     private lateinit var switchAI: Switch
@@ -202,15 +210,17 @@ class MainActivity : Activity() {
     private lateinit var btnBattery: Button
     private lateinit var tvVersionHeader: TextView
     private lateinit var btnUpdateHeader: Button
-    
+
     // Shortener & Log UI Elements
     private lateinit var shortLinksListContainer: LinearLayout
     private lateinit var btnAppFilterSelector: Button
     private lateinit var logListContainer: LinearLayout
     private var currentLogFilterPkg = "ALL"
-    
+
     private var timeRanges = mutableListOf<JSONObject>()
     private var selectedApps = mutableSetOf<String>()
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun createGlassBg(
         colorHex: String,
@@ -307,11 +317,16 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
+
+        window.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED
+        )
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+
         prefs = getSharedPreferences("AutoReplyPrefs", Context.MODE_PRIVATE)
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
-        
-        // Auto-save hidden server configurations and clear legacy hardcoded secret from prefs
+
         prefs.edit()
             .putString("server_url", "https://autoreply-server.vercel.app")
             .remove("bot_secret")
@@ -338,7 +353,7 @@ class MainActivity : Activity() {
             background = createGlassBg("#0F172A", "#38BDF8", 0.85f, 0f)
             elevation = 16f
         }
-        
+
         val logoView = ImageView(this).apply {
             setImageResource(R.mipmap.logo)
             layoutParams = LinearLayout.LayoutParams(110, 110).apply { setMargins(0, 0, 24, 0) }
@@ -353,12 +368,12 @@ class MainActivity : Activity() {
                 }
             }
         }
-        
+
         val titleContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        
+
         val titleView = TextView(this).apply {
             text = "AUTO REPLY"
             textSize = 15f
@@ -400,8 +415,8 @@ class MainActivity : Activity() {
         headerLayout.addView(logoView)
         headerLayout.addView(titleContainer)
         headerLayout.addView(btnUpdateHeader)
-        
-        // --- TAB BAR (iOS Liquid Glass Capsule - Di chuyển kéo thả được) ---
+
+        // --- TAB BAR ---
         val tabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(16, 16, 16, 16)
@@ -440,7 +455,7 @@ class MainActivity : Activity() {
         val btnTab1 = Button(this).apply { text = "ĐIỀU KHIỂN"; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
         val btnTab2 = Button(this).apply { text = "CẤU HÌNH"; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
         val btnTab3 = Button(this).apply { text = "NHẬT KÝ"; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
-        
+
         tabBar.addView(btnTab1)
         tabBar.addView(btnTab2)
         tabBar.addView(btnTab3)
@@ -451,25 +466,27 @@ class MainActivity : Activity() {
         }
 
         // ==================== TAB 1: ĐIỀU KHIỂN ====================
-        val scrollTab1 = ScrollView(this)
+        val scrollTab1 = ScrollView(this).apply {
+            clipToPadding = false
+            isFillViewport = true
+        }
         val tab1Layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(40, 40, 40, 60)
+            setPadding(40, 40, 40, dp(180))
             layoutTransition = LayoutTransition()
         }
-        
-        // Quyền & Pin
+
         btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, 40) }
         btnNotif = Button(this).apply {
             text = "Quyền Thông Báo"
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(0,0,10,0) }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(0, 0, 10, 0) }
             background = createGlassBg("#1E293B", "#38BDF8", 0.7f, 24f)
             setTextColor(Color.WHITE)
             setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         }
         btnBattery = Button(this).apply {
             text = "Tắt Tối Ưu Pin"
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(10,0,0,0) }
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(10, 0, 0, 0) }
             background = createGlassGradient("#DC2626", "#991B1B", 24f)
             setTextColor(Color.WHITE)
             setOnClickListener {
@@ -481,7 +498,6 @@ class MainActivity : Activity() {
         btnRow.addView(btnBattery)
         tab1Layout.addView(btnRow)
 
-        // Các công tắc chính + Giới hạn Rep
         cardMaster = createCard()
         switchMaster = Switch(this).apply {
             text = "ALL (Công tắc tổng)"
@@ -507,7 +523,7 @@ class MainActivity : Activity() {
         val rowManualAndLimit = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(30, 20, 30, 20)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         switchManualBusy = Switch(this).apply {
             text = "CHATBOT"
@@ -517,22 +533,33 @@ class MainActivity : Activity() {
         }
         val tvMaxLabel = TextView(this).apply {
             text = "Rep tối đa:"
-            setTextColor(Color.parseColor("#94A3B8")); textSize = 12f; setPadding(10, 0, 10, 0)
+            setTextColor(Color.parseColor("#94A3B8")); textSize = 12f; setPadding(dp(8), 0, dp(6), 0)
         }
         editMaxReplyCount = EditText(this).apply {
             setText(prefs.getString("max_reply_count", "1"))
             inputType = InputType.TYPE_CLASS_NUMBER
+            filters = arrayOf(InputFilter.LengthFilter(3))
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(120, 85)
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#94A3B8"))
+            hint = "1"
+            paint.isFakeBoldText = true
+            maxLines = 1
+            isSingleLine = true
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            background = createInputBg("#1E293B", "#38BDF8", 12f)
+            layoutParams = LinearLayout.LayoutParams(dp(82), dp(48))
+            setPadding(dp(6), 0, dp(6), 0)
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun afterTextChanged(s: android.text.Editable?) {
-                    prefs.edit().putString("max_reply_count", s?.toString()?.trim().orEmpty()).apply()
+                    val value = s?.toString()?.trim().orEmpty()
+                    prefs.edit().putString("max_reply_count", value).apply()
                 }
                 override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
                 override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
             })
         }
-        styleEditText(editMaxReplyCount, "1", 1)
 
         rowManualAndLimit.addView(switchManualBusy)
         rowManualAndLimit.addView(tvMaxLabel)
@@ -540,19 +567,19 @@ class MainActivity : Activity() {
         cardManual.addView(rowManualAndLimit)
         tab1Layout.addView(cardManual)
         updateCardTheme(cardManual, switchManualBusy.isChecked)
-        
-        switchMaster.setOnCheckedChangeListener { _, isChecked -> 
+
+        switchMaster.setOnCheckedChangeListener { _, isChecked ->
             prefs.edit().putBoolean("master_on", isChecked).apply()
             updateCardTheme(cardMaster, isChecked)
             if (!isChecked) {
                 switchAI.isChecked = false
                 switchManualBusy.isChecked = false
             } else if (!switchAI.isChecked && !switchManualBusy.isChecked) {
-                switchAI.isChecked = true 
+                switchAI.isChecked = true
             }
         }
-        
-        switchAI.setOnCheckedChangeListener { _, isChecked -> 
+
+        switchAI.setOnCheckedChangeListener { _, isChecked ->
             prefs.edit().putBoolean("ai_on", isChecked).apply()
             updateCardTheme(cardAI, isChecked)
             if (isChecked) {
@@ -562,8 +589,8 @@ class MainActivity : Activity() {
                 switchMaster.isChecked = false
             }
         }
-        
-        switchManualBusy.setOnCheckedChangeListener { _, isChecked -> 
+
+        switchManualBusy.setOnCheckedChangeListener { _, isChecked ->
             prefs.edit().putBoolean("manual_busy_on", isChecked).apply()
             updateCardTheme(cardManual, isChecked)
             if (isChecked) {
@@ -580,9 +607,9 @@ class MainActivity : Activity() {
             }
         }
 
-        // ==================== RÚT GỌN LINK (URL Shortener Card) ====================
+        // ==================== RÚT GỌN LINK ====================
         val cardShortener = createCard()
-        
+
         val shortenerHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -607,14 +634,12 @@ class MainActivity : Activity() {
         shortenerHeader.addView(btnAdminKey)
         cardShortener.addView(shortenerHeader)
 
-        // URL Gốc Input
         val editLongUrl = EditText(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 0, 40, 15) }
         }
         styleEditText(editLongUrl, "https://... (URL gốc cần rút gọn)", 1)
         cardShortener.addView(editLongUrl)
 
-        // Row 2: Custom Code + Expiration Picker
         val rowCustomCode = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -623,8 +648,8 @@ class MainActivity : Activity() {
         val editCustomCode = EditText(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(0, 0, 10, 0) }
         }
-        styleEditText(editCustomCode, "Mã 6-8 ký tự (tùy chọn)", 1)
-        
+        styleEditText(editCustomCode, "Mã 6-8 số (để trống tự tạo)", 1)
+
         var selectedExpireMs: Long? = null
         val btnExpirePicker = Button(this).apply {
             text = "⏰ Hết hạn"
@@ -645,7 +670,6 @@ class MainActivity : Activity() {
         rowCustomCode.addView(btnExpirePicker)
         cardShortener.addView(rowCustomCode)
 
-        // Nút Tạo Link
         val btnCreateShortLink = Button(this).apply {
             text = "⚡ TẠO LINK RÚT GỌN"
             background = createGlassGradient("#0284C7", "#00F2FE", 24f)
@@ -655,19 +679,23 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 110).apply { setMargins(40, 0, 40, 25) }
             setOnClickListener {
                 val url = editLongUrl.text.toString().trim()
-                val code = editCustomCode.text.toString().trim()
+                var code = editCustomCode.text.toString().trim()
                 if (!url.startsWith("http://") && !url.startsWith("https://")) {
                     Toast.makeText(this@MainActivity, "URL phải bắt đầu bằng http:// hoặc https://", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
-                if (code.isNotEmpty() && !code.matches(Regex("^[a-zA-Z0-9]{6,8}$"))) {
-                    Toast.makeText(this@MainActivity, "Mã tùy chọn phải từ 6-8 ký tự!", Toast.LENGTH_SHORT).show()
+
+                if (code.isEmpty()) {
+                    code = generateAutoShortCode()
+                    editCustomCode.setText(code)
+                } else if (!code.matches(Regex("^[a-zA-Z0-9]{6,8}$"))) {
+                    Toast.makeText(this@MainActivity, "Mã tùy chọn phải từ 6-8 ký tự (chữ/số)!", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
 
                 Toast.makeText(this@MainActivity, "Đang tạo link...", Toast.LENGTH_SHORT).show()
                 scope.launch(Dispatchers.IO) {
-                    val res = UrlShortenerManager.shortenUrl(this@MainActivity, url, code.ifEmpty { null }, selectedExpireMs)
+                    val res = UrlShortenerManager.shortenUrl(this@MainActivity, url, code, selectedExpireMs)
                     withContext(Dispatchers.Main) {
                         res.onSuccess { linkItem ->
                             editLongUrl.text.clear()
@@ -675,7 +703,7 @@ class MainActivity : Activity() {
                             selectedExpireMs = null
                             btnExpirePicker.text = "⏰ Hết hạn"
                             btnExpirePicker.setTextColor(Color.parseColor("#94A3B8"))
-                            
+
                             showShortLinkResultDialog(linkItem)
                             loadShortLinksList()
                         }.onFailure { err ->
@@ -692,7 +720,6 @@ class MainActivity : Activity() {
         }
         cardShortener.addView(btnCreateShortLink)
 
-        // Container cho danh sách short links
         shortLinksListContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(40, 0, 40, 20)
@@ -700,10 +727,9 @@ class MainActivity : Activity() {
         cardShortener.addView(shortLinksListContainer)
         tab1Layout.addView(cardShortener)
 
-        // Load short links list initially
         loadShortLinksList()
 
-        // Bảng tra cứu Lệnh Từ Xa (Thu gọn / Mở rộng)
+        // Bảng tra cứu Lệnh Từ Xa
         val cardRemoteCommands = createCard()
         val commandsHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -763,14 +789,16 @@ class MainActivity : Activity() {
 
         scrollTab1.addView(tab1Layout)
 
-
         // ==================== TAB 2: CẤU HÌNH ====================
-        val scrollTab2 = ScrollView(this).apply { visibility = View.GONE }
+        val scrollTab2 = ScrollView(this).apply {
+            visibility = View.GONE
+            clipToPadding = false
+            isFillViewport = true
+        }
         val tab2Layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(40, 40, 40, 60)
+            setPadding(40, 40, 40, dp(220))
             layoutTransition = LayoutTransition()
-            isFocusableInTouchMode = true
         }
 
         // 1. MY
@@ -791,7 +819,7 @@ class MainActivity : Activity() {
         val cardApp = createCard()
         val appHeaderLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(40, 30, 40, 10); gravity = Gravity.CENTER_VERTICAL }
         appHeaderLayout.addView(TextView(this).apply { text = "📱 ỨNG DỤNG HỖ TRỢ:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
-        appHeaderLayout.addView(Button(this).apply { text = "+ THÊM"; background = createGlassGradient("#0284C7", "#00F2FE", 20f); setTextColor(Color.WHITE); textSize = 12f; setPadding(20,0,20,0); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90); setOnClickListener { showAddAppDialog() } })
+        appHeaderLayout.addView(Button(this).apply { text = "+ THÊM"; background = createGlassGradient("#0284C7", "#00F2FE", 20f); setTextColor(Color.WHITE); textSize = 12f; setPadding(20, 0, 20, 0); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90); setOnClickListener { showAddAppDialog() } })
         cardApp.addView(appHeaderLayout)
         appsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 0, 40, 30); layoutTransition = LayoutTransition() }
         cardApp.addView(appsContainer)
@@ -830,7 +858,7 @@ class MainActivity : Activity() {
         val cardTime = createCard()
         val timeHeaderLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(40, 30, 40, 10); gravity = Gravity.CENTER_VERTICAL }
         timeHeaderLayout.addView(TextView(this).apply { text = "⏰ HẸN GIỜ BẬN TỰ ĐỘNG:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
-        timeHeaderLayout.addView(Button(this).apply { text = "+ THÊM"; background = createGlassGradient("#059669", "#34D399", 20f); setTextColor(Color.WHITE); textSize = 12f; setPadding(20,0,20,0); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90); setOnClickListener { timeRanges.add(JSONObject().put("sh", 0).put("sm", 0).put("eh", 0).put("em", 0)); renderTimeRanges() } })
+        timeHeaderLayout.addView(Button(this).apply { text = "+ THÊM"; background = createGlassGradient("#059669", "#34D399", 20f); setTextColor(Color.WHITE); textSize = 12f; setPadding(20, 0, 20, 0); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 90); setOnClickListener { timeRanges.add(JSONObject().put("sh", 0).put("sm", 0).put("eh", 0).put("em", 0)); renderTimeRanges() } })
         cardTime.addView(timeHeaderLayout)
         rangesContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 0, 40, 30); layoutTransition = LayoutTransition(); alpha = if (switchManualBusy.isChecked) 0.3f else 1.0f }
         cardTime.addView(rangesContainer)
@@ -863,7 +891,7 @@ class MainActivity : Activity() {
         cardPrompt.addView(editPrompt)
         tab2Layout.addView(cardPrompt)
 
-        // Nút Lưu Toàn Bộ Cấu Hình (Liquid Glass Gradient Button)
+        // Nút Lưu Toàn Bộ Cấu Hình
         tab2Layout.addView(Button(this).apply {
             text = "✨ LƯU TOÀN BỘ CẤU HÌNH"
             background = createGlassGradient("#2563EB", "#7C3AED", 100f)
@@ -882,22 +910,27 @@ class MainActivity : Activity() {
                         .putString("max_reply_count", editMaxReplyCount.text.toString().trim())
                         .apply()
                     saveRanges()
-                    
+
                     val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
                     currentFocus?.let { view -> imm.hideSoftInputFromWindow(view.windowToken, 0); view.clearFocus() }
-                    
+
                     Toast.makeText(this@MainActivity, "✅ Đã lưu toàn bộ cấu hình thành công!", Toast.LENGTH_SHORT).show()
                 }.setNegativeButton("HỦY", null).show()
             }
         })
         scrollTab2.addView(tab2Layout)
 
-
         // ==================== TAB 3: NHẬT KÝ ====================
-        val scrollTab3 = ScrollView(this).apply { visibility = View.GONE }
-        val tab3Layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 40, 40, 60) }
-        
-        // App Filter Selector Button in Tab 3 (Liquid Glass Dropdown)
+        val scrollTab3 = ScrollView(this).apply {
+            visibility = View.GONE
+            clipToPadding = false
+            isFillViewport = true
+        }
+        val tab3Layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(40, 40, 40, dp(140))
+        }
+
         btnAppFilterSelector = Button(this).apply {
             text = "📱 Lọc ứng dụng: Tất cả (ALL)  ▼"
             textSize = 13f
@@ -912,7 +945,6 @@ class MainActivity : Activity() {
         }
         tab3Layout.addView(btnAppFilterSelector)
 
-        // Action Bar for Logs
         val logActionBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 10, 0, 30)
@@ -963,25 +995,42 @@ class MainActivity : Activity() {
         tab3Layout.addView(logListContainer)
         scrollTab3.addView(tab3Layout)
 
-        // Render logs initially
         renderLogs(this)
 
-        // Xử lý chuyển Tab (Liquid Glass Tab Switching)
+        // Xử lý chuyển Tab
         fun updateTabStyles(selectedBtn: Button) {
             btnTab1.background = createGlassBg("#1E293B", "#334155", 0.4f, 50f); btnTab1.setTextColor(Color.parseColor("#94A3B8"))
             btnTab2.background = createGlassBg("#1E293B", "#334155", 0.4f, 50f); btnTab2.setTextColor(Color.parseColor("#94A3B8"))
             btnTab3.background = createGlassBg("#1E293B", "#334155", 0.4f, 50f); btnTab3.setTextColor(Color.parseColor("#94A3B8"))
-            
+
             selectedBtn.background = createGlassGradient("#2563EB", "#00F2FE", 50f)
             selectedBtn.setTextColor(Color.WHITE)
         }
         updateTabStyles(btnTab1)
 
-        btnTab1.setOnClickListener { updateTabStyles(btnTab1); scrollTab1.visibility = View.VISIBLE; scrollTab2.visibility = View.GONE; scrollTab3.visibility = View.GONE }
-        btnTab2.setOnClickListener { updateTabStyles(btnTab2); scrollTab1.visibility = View.GONE; scrollTab2.visibility = View.VISIBLE; scrollTab3.visibility = View.GONE }
-        btnTab3.setOnClickListener { updateTabStyles(btnTab3); scrollTab1.visibility = View.GONE; scrollTab2.visibility = View.GONE; scrollTab3.visibility = View.VISIBLE; renderLogs(this@MainActivity); scrollTab3.post { scrollTab3.fullScroll(ScrollView.FOCUS_UP) } }
+        btnTab1.setOnClickListener {
+            updateTabStyles(btnTab1)
+            scrollTab1.visibility = View.VISIBLE
+            scrollTab2.visibility = View.GONE
+            scrollTab3.visibility = View.GONE
+            scrollTab1.post { scrollTab1.scrollTo(0, 0) }
+        }
+        btnTab2.setOnClickListener {
+            updateTabStyles(btnTab2)
+            scrollTab1.visibility = View.GONE
+            scrollTab2.visibility = View.VISIBLE
+            scrollTab3.visibility = View.GONE
+            scrollTab2.post { scrollTab2.scrollTo(0, 0) }
+        }
+        btnTab3.setOnClickListener {
+            updateTabStyles(btnTab3)
+            scrollTab1.visibility = View.GONE
+            scrollTab2.visibility = View.GONE
+            scrollTab3.visibility = View.VISIBLE
+            renderLogs(this@MainActivity)
+            scrollTab3.post { scrollTab3.fullScroll(ScrollView.FOCUS_UP) }
+        }
 
-        // Gắn vào giao diện
         contentFrame.addView(scrollTab1)
         contentFrame.addView(scrollTab2)
         contentFrame.addView(scrollTab3)
@@ -991,31 +1040,115 @@ class MainActivity : Activity() {
         rootLayout.addView(contentFrame)
         setContentView(rootLayout)
 
+        ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { v, insets ->
+            val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            headerLayout.setPadding(dp(16), sys.top + dp(8), dp(16), dp(12))
+            val bottom = maxOf(sys.bottom, ime.bottom)
+            v.setPadding(0, 0, 0, bottom)
+            if (ime.bottom > 0) {
+                val focused = currentFocus
+                if (focused is EditText) {
+                    val targetScroll = when {
+                        scrollTab1.visibility == View.VISIBLE -> scrollTab1
+                        scrollTab2.visibility == View.VISIBLE -> scrollTab2
+                        scrollTab3.visibility == View.VISIBLE -> scrollTab3
+                        else -> null
+                    }
+                    targetScroll?.post {
+                        val content = targetScroll.getChildAt(0)
+                        if (content != null) {
+                            val rect = Rect()
+                            focused.getDrawingRect(rect)
+                            content.offsetDescendantRectToMyCoords(focused, rect)
+                            val extraTop = dp(100)
+                            val targetY = maxOf(0, rect.top - extraTop)
+                            targetScroll.smoothScrollTo(0, targetY)
+                        }
+                    }
+                }
+            }
+            WindowInsetsCompat.CONSUMED
+        }
+        ViewCompat.requestApplyInsets(rootLayout)
+
         scope.launch {
             AppLog.logsFlow.collect {
                 renderLogs(this@MainActivity)
             }
         }
 
-        // Tự động kiểm tra bản cập nhật ngầm khi mở app
         checkForUpdate(silent = true)
         checkPermissions()
     }
 
+    private fun generateAutoShortCode(): String {
+        val len = (6..8).random()
+        val first = (1..9).random()
+        val rest = (1 until len).joinToString("") { (0..9).random().toString() }
+        return "$first$rest"
+    }
+
     private fun showAdminKeyDialog() {
         val currentKey = UrlShortenerManager.getAdminKey(this)
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(10), dp(20), 0)
+        }
+
+        val tvHint = TextView(this).apply {
+            text = "Nhập hoặc dán x-api-key (có thể dán chuỗi 32 ký tự từ clipboard):"
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 13f
+            setPadding(0, 0, 0, dp(10))
+        }
+
         val editKey = EditText(this).apply {
             setText(currentKey)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(40, 20, 40, 20) }
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            isSingleLine = true
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#64748B"))
+            hint = "Dán Admin Key (x-api-key)..."
+            background = createInputBg("#0F172A", "#38BDF8", 16f)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
-        styleEditText(editKey, "Nhập Admin Key (x-api-key)...", 1)
+
+        val btnPaste = Button(this).apply {
+            text = "📋 DÁN TỪ CLIPBOARD"
+            background = createGlassBg("#1E293B", "#38BDF8", 0.8f, 16f)
+            setTextColor(Color.parseColor("#38BDF8"))
+            textSize = 12f
+            paint.isFakeBoldText = true
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)).apply { setMargins(0, dp(10), 0, 0) }
+            setOnClickListener {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val clip = cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim()
+                if (!clip.isNullOrEmpty()) {
+                    editKey.setText(clip.replace(Regex("\\s+"), ""))
+                    editKey.setSelection(editKey.text.length)
+                    Toast.makeText(this@MainActivity, "Đã dán key!", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this@MainActivity, "Clipboard trống!", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        container.addView(tvHint)
+        container.addView(editKey)
+        container.addView(btnPaste)
 
         AlertDialog.Builder(this)
-            .setTitle("🔑 CÀI ĐẶT ADMIN KEY")
-            .setMessage("Nhập x-api-key để quản lý & tạo link rút gọn (Lưu bằng EncryptedSharedPreferences):")
-            .setView(editKey)
+            .setTitle("🔑 CÀI ĐẶT ADMIN KEY")
+            .setView(container)
             .setPositiveButton("LƯU KEY") { _, _ ->
-                val newKey = editKey.text.toString().trim()
+                val newKey = editKey.text.toString().replace(Regex("\\s+"), "")
+                if (newKey.isEmpty()) {
+                    Toast.makeText(this, "Key không được để trống!", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
                 UrlShortenerManager.saveAdminKey(this, newKey)
                 Toast.makeText(this, "✅ Đã lưu Admin Key an toàn!", Toast.LENGTH_SHORT).show()
                 loadShortLinksList()
@@ -1060,7 +1193,6 @@ class MainActivity : Activity() {
         }
         layout.addView(tvShort)
 
-        // QR Code Preview
         val ivQr = ImageView(this).apply {
             setImageBitmap(qrBitmap)
             layoutParams = LinearLayout.LayoutParams(400, 400).apply { setMargins(0, 0, 0, 20) }
@@ -1069,7 +1201,6 @@ class MainActivity : Activity() {
         }
         layout.addView(ivQr)
 
-        // Barcode Preview
         val ivBarcode = ImageView(this).apply {
             setImageBitmap(barcodeBitmap)
             layoutParams = LinearLayout.LayoutParams(600, 180).apply { setMargins(0, 0, 0, 30) }
@@ -1078,7 +1209,6 @@ class MainActivity : Activity() {
         }
         layout.addView(ivBarcode)
 
-        // Actions Row 1
         val btnRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, 15) }
         val btnCopy = Button(this).apply {
             text = "📋 COPY LINK"
@@ -1108,7 +1238,6 @@ class MainActivity : Activity() {
         btnRow1.addView(btnShare)
         layout.addView(btnRow1)
 
-        // Actions Row 2
         val btnRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val btnSaveQr = Button(this).apply {
             text = "💾 LƯU QR PNG"
@@ -1427,7 +1556,7 @@ class MainActivity : Activity() {
 
             val badgeBg = if (item.isReplied) "#163824" else "#381616"
             val badgeTextColor = if (item.isReplied) "#4ADE80" else "#F87171"
-            
+
             val statusBadge = TextView(context).apply {
                 text = if (item.isReplied) "🟢 ${item.status}" else "🔴 ${item.status}"
                 setTextColor(Color.parseColor(badgeTextColor))
@@ -1499,14 +1628,14 @@ class MainActivity : Activity() {
                     }
                     val bodyStr = res.body?.string() ?: ""
                     val json = JSONObject(bodyStr)
-                    
+
                     val remoteTag = json.optString("version", "")
                     val notes = json.optString("changelog", "Không có thông tin mới.")
                     val link = json.optString("url", "")
-                    
+
                     val updatePrefs = getSharedPreferences("autoreply_update", Context.MODE_PRIVATE)
                     val savedTag = updatePrefs.getString("last_tag", "") ?: ""
-                    
+
                     withContext(Dispatchers.Main) {
                         if (remoteTag.isNotEmpty() && link.isNotEmpty() && remoteTag != savedTag) {
                             val doUpdate = {
@@ -1588,8 +1717,8 @@ class MainActivity : Activity() {
 
     private fun isRelevantApp(pkg: String, label: String): Boolean {
         val lowerPkg = pkg.lowercase()
-        if (lowerPkg.contains("cloudflare") || lowerPkg.contains("onedot") || 
-            lowerPkg.contains("calculator") || lowerPkg.contains("setting") || 
+        if (lowerPkg.contains("cloudflare") || lowerPkg.contains("onedot") ||
+            lowerPkg.contains("calculator") || lowerPkg.contains("setting") ||
             lowerPkg.contains("keyboard") || lowerPkg.contains("launcher") ||
             lowerPkg.contains("camera") || lowerPkg.contains("gallery") ||
             lowerPkg.contains("clock") || lowerPkg.contains("weather")) {
@@ -1601,7 +1730,7 @@ class MainActivity : Activity() {
     private fun renderApps() {
         appsContainer.removeAllViews()
         val pm = packageManager
-        
+
         scope.launch(Dispatchers.IO) {
             val appList = selectedApps.toList()
             val labels = mutableListOf<String>()
@@ -1613,7 +1742,7 @@ class MainActivity : Activity() {
                     labels.add(pkg)
                 }
             }
-            
+
             withContext(Dispatchers.Main) {
                 val tvSummary = TextView(this@MainActivity).apply {
                     text = if (labels.isEmpty()) "Chưa chọn ứng dụng nào" else "Đang chọn (${labels.size}): " + labels.joinToString(", ")
@@ -1628,18 +1757,18 @@ class MainActivity : Activity() {
 
     private fun showAddAppDialog() {
         Toast.makeText(this, "Đang tải danh sách ứng dụng...", Toast.LENGTH_SHORT).show()
-        
+
         scope.launch(Dispatchers.IO) {
             val pm = packageManager
             val intent = Intent(Intent.ACTION_MAIN, null).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
             val apps = pm.queryIntentActivities(intent, 0)
-            
-            val appData = apps.map { 
-                Triple(it.loadLabel(pm).toString(), it.activityInfo.packageName, it.loadIcon(pm)) 
+
+            val appData = apps.map {
+                Triple(it.loadLabel(pm).toString(), it.activityInfo.packageName, it.loadIcon(pm))
             }.filter { isRelevantApp(it.second, it.first) }.sortedBy { it.first.lowercase() }
-            
+
             val tempSelectedApps = mutableSetOf<String>().apply { addAll(selectedApps) }
-            
+
             withContext(Dispatchers.Main) {
                 val scrollView = ScrollView(this@MainActivity)
                 val listLayout = LinearLayout(this@MainActivity).apply {
@@ -1687,7 +1816,7 @@ class MainActivity : Activity() {
 
                     listLayout.addView(row)
                 }
-                
+
                 scrollView.addView(listLayout)
 
                 AlertDialog.Builder(this@MainActivity)

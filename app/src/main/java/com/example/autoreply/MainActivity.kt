@@ -1055,20 +1055,17 @@ class MainActivity : Activity() {
                         scrollTab3.visibility == View.VISIBLE -> scrollTab3
                         else -> null
                     }
-                    targetScroll?.post {
-                        val content = targetScroll.getChildAt(0)
-                        if (content != null) {
+                    targetScroll?.let { scroll ->
+                        scroll.post {
                             val rect = Rect()
                             focused.getDrawingRect(rect)
-                            content.offsetDescendantRectToMyCoords(focused, rect)
-                            val extraTop = dp(100)
-                            val targetY = maxOf(0, rect.top - extraTop)
-                            targetScroll.smoothScrollTo(0, targetY)
+                            rect.top -= dp(120)
+                            scroll.requestChildRectangleOnScreen(focused, rect, true)
                         }
                     }
                 }
             }
-            WindowInsetsCompat.CONSUMED
+            insets
         }
         ViewCompat.requestApplyInsets(rootLayout)
 

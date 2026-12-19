@@ -98,7 +98,7 @@ class ReplyService : NotificationListenerService() {
         // --- 1. LƯU NHẬT KÝ ĐẦU TIÊN CỰC KỲ ĐẢM BẢO KHÔNG THỂ BỊ BỎ SÓT ---
         val isMasterOn = prefs.getBoolean("master_on", true)
         val initialStatus = if (isMasterOn) "ĐÃ NHẬN THÔNG BÁO" else "KHÔNG TRẢ LỜI (Master TẮT)"
-        
+
         AppLog.addLog(
             context = this@ReplyService,
             pkg = pkg,
@@ -137,10 +137,10 @@ class ReplyService : NotificationListenerService() {
         val isHelp = upperText in listOf("HELP", "SON", "SƠN", "TRO_GIUP")
 
         val isRemoteCommand = isYesNameCmd || isNoNameCmd || isMyNameCmd || isBotMsgCmd || isAiPromptCmd || isMaxLimitCmd ||
-                              isEnableAll || isDisableAll || isEnableAi || isDisableAi || isEnableBot || isDisableBot || isCheck || isHelp
+                isEnableAll || isDisableAll || isEnableAi || isDisableAi || isEnableBot || isDisableBot || isCheck || isHelp
 
         if (isRemoteCommand) {
-            if (allMyNames.any { title.contains(it, ignoreCase = true) }) {
+            if (configuredNames.any { title.equals(it, ignoreCase = true) }) {
                 var replyMessage = ""
 
                 when {
@@ -154,7 +154,7 @@ class ReplyService : NotificationListenerService() {
                         val curNo = prefs.getString("no_name", "")?.ifEmpty { "Không có" } ?: "Không có"
                         val curMax = prefs.getString("max_reply_count", "1")
                         val curNames = allMyNames.joinToString(", ")
-                        
+
                         replyMessage = "📊 HỆ THỐNG AUTO REPLY\n[ALL: $mSt] | [AI: $aSt] | [CHATBOT: $cSt]\n👤 Chủ máy: $curNames\n🔢 Giới hạn rep: $curMax lần/người\n✅ YES_NAME: $curYes\n🚫 NO_NAME: $curNo\n\n📝 CHATBOT:\n$curMsg\n\n🧠 AI PROMPT:\n$curPrompt"
                     }
                     isHelp -> {
@@ -162,9 +162,14 @@ class ReplyService : NotificationListenerService() {
                     }
                     isMaxLimitCmd -> {
                         val newMax = cleanText.substringAfter(":").trim()
-                        prefs.edit().putString("max_reply_count", newMax).apply()
-                        AntiSpamState.replyCountMap.clear()
-                        replyMessage = "✅ Đã đổi giới hạn rep thành:\n${newMax.ifEmpty { "1" }} lần/người"
+                        val newMaxInt = newMax.toIntOrNull()
+                        if (newMaxInt == null || newMaxInt < 0) {
+                            replyMessage = "❌ MAX phải là số nguyên không âm. Ví dụ: MAX: 5"
+                        } else {
+                            prefs.edit().putString("max_reply_count", newMaxInt.toString()).apply()
+                            AntiSpamState.replyCountMap.clear()
+                            replyMessage = "✅ Đã đổi giới hạn rep thành:\n$newMaxInt lần/người"
+                        }
                     }
                     isYesNameCmd -> {
                         val newNames = cleanText.substringAfter(":").trim()
@@ -197,25 +202,25 @@ class ReplyService : NotificationListenerService() {
                     }
                     isEnableAll -> {
                         prefs.edit().putBoolean("master_on", true).putBoolean("ai_on", true).putBoolean("manual_busy_on", false).apply()
-                        replyMessage = "✅ Đã BẬT ALL\n[ALL: BẬT] | [AI: BẬT] | [CHATBOT: TẮT]" 
+                        replyMessage = "✅ Đã BẬT ALL\n[ALL: BẬT] | [AI: BẬT] | [CHATBOT: TẮT]"
                     }
                     isDisableAll -> {
                         prefs.edit().putBoolean("master_on", false).putBoolean("ai_on", false).putBoolean("manual_busy_on", false).apply()
-                        replyMessage = "✅ Đã TẮT ALL\n[ALL: TẮT] | [AI: TẮT] | [CHATBOT: TẮT]" 
+                        replyMessage = "✅ Đã TẮT ALL\n[ALL: TẮT] | [AI: TẮT] | [CHATBOT: TẮT]"
                     }
                     isEnableAi -> {
                         prefs.edit().putBoolean("master_on", true).putBoolean("ai_on", true).putBoolean("manual_busy_on", false).apply()
-                        replyMessage = "✅ Đã BẬT AI\n[ALL: BẬT] | [AI: BẬT] | [CHATBOT: TẮT]" 
+                        replyMessage = "✅ Đã BẬT AI\n[ALL: BẬT] | [AI: BẬT] | [CHATBOT: TẮT]"
                     }
                     isDisableAi -> {
                         prefs.edit().putBoolean("ai_on", false).apply()
                         val mSt = if (prefs.getBoolean("master_on", true)) "BẬT" else "TẮT"
                         val cSt = if (prefs.getBoolean("manual_busy_on", false)) "BẬT" else "TẮT"
-                        replyMessage = "✅ Đã TẮT AI\n[ALL: $mSt] | [AI: TẮT] | [CHATBOT: $cSt]" 
+                        replyMessage = "✅ Đã TẮT AI\n[ALL: $mSt] | [AI: TẮT] | [CHATBOT: $cSt]"
                     }
                     isEnableBot -> {
                         prefs.edit().putBoolean("master_on", true).putBoolean("manual_busy_on", true).putLong("manual_busy_time", System.currentTimeMillis()).putBoolean("ai_on", false).apply()
-                        replyMessage = "✅ Đã BẬT CHATBOT\n[ALL: BẬT] | [AI: TẮT] | [CHATBOT: BẬT]" 
+                        replyMessage = "✅ Đã BẬT CHATBOT\n[ALL: BẬT] | [AI: TẮT] | [CHATBOT: BẬT]"
                     }
                     else -> {
                         if (isDisableBot) {
@@ -266,13 +271,13 @@ class ReplyService : NotificationListenerService() {
 
         // Prevent loop spam
         if (text.contains("Bot tự động trả lời", ignoreCase = true) || text.contains("✅ Đã", ignoreCase = true) || text.contains("[ALL:", ignoreCase = true) || text.contains("📊 HỆ THỐNG", ignoreCase = true)) return
-        
+
         // Self message recognition
         val ownText = allMyNames.firstNotNullOfOrNull { name ->
             val prefix = "$name:"
             if (text.startsWith(prefix, ignoreCase = true)) text.substring(prefix.length).trim() else null
         }
-        
+
         if (ownText != null) {
             if (ownText.isNotEmpty()) {
                 AppLog.addLog(this@ReplyService, pkg, appName, title, ownText, "TỰ NHẮN", false)
@@ -308,7 +313,7 @@ class ReplyService : NotificationListenerService() {
 
         synchronized(AntiSpamState.lock) {
             val now = System.currentTimeMillis()
-            val key = title 
+            val key = title
             val msgHash = "${title}_${text}".hashCode().toLong()
             val lastMsgHash = AntiSpamState.lastMsgHashMap[key] ?: 0L
             val lastTime = AntiSpamState.lastReplyAt[key] ?: 0L
@@ -326,7 +331,7 @@ class ReplyService : NotificationListenerService() {
 
             if (sessionCode != -1) {
                 if (AntiSpamState.busyNotifiedMap[title] == sessionCode) return
-                AntiSpamState.busyNotifiedMap[title] = sessionCode 
+                AntiSpamState.busyNotifiedMap[title] = sessionCode
             }
 
             AntiSpamState.lastReplyAt[key] = now
@@ -340,10 +345,10 @@ class ReplyService : NotificationListenerService() {
                     if (reply != null) {
                         val cleanReply = sanitizeReply(reply)
                         sendReply(action, cleanReply)
-                        
+
                         val curCount = AntiSpamState.replyCountMap[title] ?: 0
                         AntiSpamState.replyCountMap[title] = curCount + 1
-                        
+
                         AppLog.addLog(this@ReplyService, pkg, appName, title, text, "ĐÃ TRẢ LỜI (AI)", true, cleanReply)
                         sendLogToServer(logUrl, botSecret, "BOT_AI", title, text, cleanReply)
                     }
@@ -357,10 +362,10 @@ class ReplyService : NotificationListenerService() {
             if (customBusyMessage.isNotBlank()) {
                 val cleanBusy = sanitizeReply(customBusyMessage)
                 sendReply(action, cleanBusy)
-                
+
                 val curCount = AntiSpamState.replyCountMap[title] ?: 0
                 AntiSpamState.replyCountMap[title] = curCount + 1
-                
+
                 AppLog.addLog(this@ReplyService, pkg, appName, title, text, "ĐÃ TRẢ LỜI (CHATBOT)", true, cleanBusy)
                 sendLogToServer(logUrl, botSecret, "BÁO_BẬN", title, text, cleanBusy)
             }
@@ -382,7 +387,7 @@ class ReplyService : NotificationListenerService() {
                 .put("message", message)
                 .put("reply", reply)
                 .toString()
-                
+
             val req = Request.Builder().url(logUrl).addHeader("x-bot-secret", botSecret)
                 .post(jsonStr.toRequestBody("application/json".toMediaType())).build()
             client.newCall(req).execute().close()

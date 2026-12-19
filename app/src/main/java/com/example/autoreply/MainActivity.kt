@@ -10,10 +10,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -31,7 +29,6 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -187,7 +184,6 @@ class MainActivity : Activity() {
     private val scope = CoroutineScope(Dispatchers.Main + Job())
     private lateinit var prefs: SharedPreferences
 
-    // UI Elements
     private lateinit var switchMaster: Switch
     private lateinit var switchAI: Switch
     private lateinit var switchManualBusy: Switch
@@ -195,7 +191,6 @@ class MainActivity : Activity() {
     private lateinit var cardAI: LinearLayout
     private lateinit var cardManual: LinearLayout
 
-    // Config Inputs
     private lateinit var editMyNames: EditText
     private lateinit var editBusyMsg: EditText
     private lateinit var editPrompt: EditText
@@ -211,7 +206,6 @@ class MainActivity : Activity() {
     private lateinit var tvVersionHeader: TextView
     private lateinit var btnUpdateHeader: Button
 
-    // Shortener & Log UI Elements
     private lateinit var shortLinksListContainer: LinearLayout
     private lateinit var btnAppFilterSelector: Button
     private lateinit var logListContainer: LinearLayout
@@ -345,7 +339,6 @@ class MainActivity : Activity() {
             if (resourceId > 0) resources.getDimensionPixelSize(resourceId) else 80
         } catch (e: Exception) { 80 }
 
-        // --- HEADER ---
         val headerLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -393,9 +386,7 @@ class MainActivity : Activity() {
             textSize = 12f
             setTextColor(Color.parseColor("#AAAAAA"))
             setPadding(0, 5, 0, 0)
-            setOnClickListener {
-                checkForUpdate(silent = false)
-            }
+            setOnClickListener { checkForUpdate(silent = false) }
         }
 
         titleContainer.addView(titleView)
@@ -416,7 +407,6 @@ class MainActivity : Activity() {
         headerLayout.addView(titleContainer)
         headerLayout.addView(btnUpdateHeader)
 
-        // --- TAB BAR ---
         val tabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(16, 16, 16, 16)
@@ -460,7 +450,6 @@ class MainActivity : Activity() {
         tabBar.addView(btnTab2)
         tabBar.addView(btnTab3)
 
-        // --- CONTENT FRAME ---
         val contentFrame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
@@ -518,7 +507,6 @@ class MainActivity : Activity() {
         tab1Layout.addView(cardAI)
         updateCardTheme(cardAI, switchAI.isChecked)
 
-        // Chatbot + Max Rep Count Row
         cardManual = createCard()
         val rowManualAndLimit = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -648,7 +636,7 @@ class MainActivity : Activity() {
         val editCustomCode = EditText(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(0, 0, 10, 0) }
         }
-        styleEditText(editCustomCode, "Mã 6-8 số (để trống tự tạo)", 1)
+        styleEditText(editCustomCode, "Mã 6-8 ký tự a-z, 0-9 (để trống tự tạo)", 1)
 
         var selectedExpireMs: Long? = null
         val btnExpirePicker = Button(this).apply {
@@ -676,10 +664,10 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             textSize = 14f
             paint.isFakeBoldText = true
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 110).apply { setMargins(40, 0, 40, 25) }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 110).apply { setMargins(40, 0, 40, 20) }
             setOnClickListener {
                 val url = editLongUrl.text.toString().trim()
-                var code = editCustomCode.text.toString().trim()
+                var code = editCustomCode.text.toString().trim().lowercase()
                 if (!url.startsWith("http://") && !url.startsWith("https://")) {
                     Toast.makeText(this@MainActivity, "URL phải bắt đầu bằng http:// hoặc https://", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
@@ -688,8 +676,8 @@ class MainActivity : Activity() {
                 if (code.isEmpty()) {
                     code = generateAutoShortCode()
                     editCustomCode.setText(code)
-                } else if (!code.matches(Regex("^[a-zA-Z0-9]{6,8}$"))) {
-                    Toast.makeText(this@MainActivity, "Mã tùy chọn phải từ 6-8 ký tự (chữ/số)!", Toast.LENGTH_SHORT).show()
+                } else if (!code.matches(Regex("^[a-z0-9]{6,8}$"))) {
+                    Toast.makeText(this@MainActivity, "Mã tùy chọn phải từ 6-8 ký tự a-z, 0-9!", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
 
@@ -711,7 +699,14 @@ class MainActivity : Activity() {
                                 Toast.makeText(this@MainActivity, "Chưa cài Admin Key hoặc Sai Key (401)!", Toast.LENGTH_SHORT).show()
                                 showAdminKeyDialog()
                             } else {
-                                Toast.makeText(this@MainActivity, err.message ?: "Lỗi tạo link!", Toast.LENGTH_LONG).show()
+                                AlertDialog.Builder(this@MainActivity)
+                                    .setTitle("Không tạo được link rút gọn")
+                                    .setMessage("${err.message ?: "Lỗi server"}\n\nLink chưa được lưu trên server. Bạn có muốn tạo QR trực tiếp từ URL gốc để quét vào được ngay không?")
+                                    .setPositiveButton("TẠO QR TỪ URL GỐC") { _, _ ->
+                                        showShortLinkResultDialog("direct", url, url, 0)
+                                    }
+                                    .setNegativeButton("ĐÓNG", null)
+                                    .show()
                             }
                         }
                     }
@@ -719,6 +714,28 @@ class MainActivity : Activity() {
             }
         }
         cardShortener.addView(btnCreateShortLink)
+
+        val btnCreateQrDirect = Button(this).apply {
+            text = "📱 TẠO QR TỪ URL GỐC (KHÔNG CẦN SERVER)"
+            background = createGlassBg("#1E293B", "#38BDF8", 0.8f, 24f)
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            paint.isFakeBoldText = true
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 105).apply { setMargins(40, 0, 40, 25) }
+            setOnClickListener {
+                var url = editLongUrl.text.toString().trim()
+                if (url.isEmpty()) {
+                    Toast.makeText(this@MainActivity, "Nhập URL trước!", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                    url = "https://$url"
+                    editLongUrl.setText(url)
+                }
+                showShortLinkResultDialog("direct", url, url, 0)
+            }
+        }
+        cardShortener.addView(btnCreateQrDirect)
 
         shortLinksListContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -729,7 +746,6 @@ class MainActivity : Activity() {
 
         loadShortLinksList()
 
-        // Bảng tra cứu Lệnh Từ Xa
         val cardRemoteCommands = createCard()
         val commandsHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -801,7 +817,6 @@ class MainActivity : Activity() {
             layoutTransition = LayoutTransition()
         }
 
-        // 1. MY
         val cardMyNames = createCard()
         cardMyNames.addView(TextView(this).apply {
             text = "👤 MY:"
@@ -815,7 +830,6 @@ class MainActivity : Activity() {
         cardMyNames.addView(editMyNames)
         tab2Layout.addView(cardMyNames)
 
-        // 2. Ứng Dụng Hỗ Trợ
         val cardApp = createCard()
         val appHeaderLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(40, 30, 40, 10); gravity = Gravity.CENTER_VERTICAL }
         appHeaderLayout.addView(TextView(this).apply { text = "📱 ỨNG DỤNG HỖ TRỢ:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
@@ -826,7 +840,6 @@ class MainActivity : Activity() {
         tab2Layout.addView(cardApp)
         renderApps()
 
-        // 3. YES_NAME
         val cardYesName = createCard()
         cardYesName.addView(TextView(this).apply {
             text = "👤 YES_NAME:"
@@ -840,7 +853,6 @@ class MainActivity : Activity() {
         cardYesName.addView(editYesName)
         tab2Layout.addView(cardYesName)
 
-        // 4. NO_NAME
         val cardNoName = createCard()
         cardNoName.addView(TextView(this).apply {
             text = "🚫 NO_NAME:"
@@ -854,7 +866,6 @@ class MainActivity : Activity() {
         cardNoName.addView(editNoName)
         tab2Layout.addView(cardNoName)
 
-        // 5. Khung Giờ Bận Tự Động
         val cardTime = createCard()
         val timeHeaderLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(40, 30, 40, 10); gravity = Gravity.CENTER_VERTICAL }
         timeHeaderLayout.addView(TextView(this).apply { text = "⏰ HẸN GIỜ BẬN TỰ ĐỘNG:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
@@ -865,7 +876,6 @@ class MainActivity : Activity() {
         tab2Layout.addView(cardTime)
         renderTimeRanges()
 
-        // 6. Nội dung báo bận
         val defaultBusyMsg = "Xin lỗi, hiện tại tôi đang bận chưa thể trả lời ngay. Tôi sẽ phản hồi lại sau!\n\n(Tin nhắn trả lời tự động)"
         val cardMsg = createCard()
         cardMsg.addView(TextView(this).apply { text = "📝 CHATBOT:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10) })
@@ -877,7 +887,6 @@ class MainActivity : Activity() {
         cardMsg.addView(editBusyMsg)
         tab2Layout.addView(cardMsg)
 
-        // 7. Tính cách AI
         val cardPrompt = createCard()
         cardPrompt.addView(TextView(this).apply {
             text = "🧠 AI PROMPT:"; setTextColor(Color.WHITE); textSize = 16f; paint.isFakeBoldText = true; setPadding(40, 30, 40, 10)
@@ -891,7 +900,6 @@ class MainActivity : Activity() {
         cardPrompt.addView(editPrompt)
         tab2Layout.addView(cardPrompt)
 
-        // Nút Lưu Toàn Bộ Cấu Hình
         tab2Layout.addView(Button(this).apply {
             text = "✨ LƯU TOÀN BỘ CẤU HÌNH"
             background = createGlassGradient("#2563EB", "#7C3AED", 100f)
@@ -939,9 +947,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             setPadding(40, 0, 40, 0)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 110).apply { setMargins(0, 0, 0, 20) }
-            setOnClickListener {
-                showAppFilterDialog()
-            }
+            setOnClickListener { showAppFilterDialog() }
         }
         tab3Layout.addView(btnAppFilterSelector)
 
@@ -997,7 +1003,6 @@ class MainActivity : Activity() {
 
         renderLogs(this)
 
-        // Xử lý chuyển Tab
         fun updateTabStyles(selectedBtn: Button) {
             btnTab1.background = createGlassBg("#1E293B", "#334155", 0.4f, 50f); btnTab1.setTextColor(Color.parseColor("#94A3B8"))
             btnTab2.background = createGlassBg("#1E293B", "#334155", 0.4f, 50f); btnTab2.setTextColor(Color.parseColor("#94A3B8"))
@@ -1080,10 +1085,9 @@ class MainActivity : Activity() {
     }
 
     private fun generateAutoShortCode(): String {
+        val chars = "abcdefghijklmnopqrstuvwxyz0123456789"
         val len = (6..8).random()
-        val first = (1..9).random()
-        val rest = (1 until len).joinToString("") { (0..9).random().toString() }
-        return "$first$rest"
+        return (1..len).joinToString("") { chars.random().toString() }
     }
 
     private fun showAdminKeyDialog() {
@@ -1171,8 +1175,13 @@ class MainActivity : Activity() {
     }
 
     private fun showShortLinkResultDialog(link: UrlShortenerManager.ShortLink) {
-        val qrBitmap = QrBarcodeUtil.generateQrBitmap(link.short, 512)
-        val barcodeBitmap = QrBarcodeUtil.generateBarcodeBitmap(link.short, 800, 260)
+        showShortLinkResultDialog(link.code, link.url, link.short, link.clicks)
+    }
+
+    private fun showShortLinkResultDialog(code: String, url: String, shortUrl: String, clicks: Int) {
+        val isDirect = code == "direct"
+        val qrBitmap = QrBarcodeUtil.generateQrBitmap(shortUrl, 512)
+        val barcodeBitmap = QrBarcodeUtil.generateBarcodeBitmap(shortUrl, 800, 260)
 
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1181,9 +1190,9 @@ class MainActivity : Activity() {
         }
 
         val tvShort = TextView(this).apply {
-            text = link.short
+            text = shortUrl
             setTextColor(Color.parseColor("#38BDF8"))
-            textSize = 16f
+            textSize = 15f
             paint.isFakeBoldText = true
             gravity = Gravity.CENTER
             setPadding(0, 10, 0, 20)
@@ -1214,7 +1223,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, 95, 1f).apply { setMargins(0, 0, 10, 0) }
             setOnClickListener {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("Short Link", link.short))
+                cm.setPrimaryClip(ClipData.newPlainText("Link", shortUrl))
                 Toast.makeText(this@MainActivity, "Đã sao chép link!", Toast.LENGTH_SHORT).show()
             }
         }
@@ -1226,9 +1235,9 @@ class MainActivity : Activity() {
             setOnClickListener {
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, link.short)
+                    putExtra(Intent.EXTRA_TEXT, shortUrl)
                 }
-                startActivity(Intent.createChooser(shareIntent, "Chia sẻ link rút gọn"))
+                startActivity(Intent.createChooser(shareIntent, "Chia sẻ link"))
             }
         }
         btnRow1.addView(btnCopy)
@@ -1242,7 +1251,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE); textSize = 11f; paint.isFakeBoldText = true
             layoutParams = LinearLayout.LayoutParams(0, 95, 1f).apply { setMargins(0, 0, 10, 0) }
             setOnClickListener {
-                val uri = QrBarcodeUtil.saveBitmapToGallery(this@MainActivity, qrBitmap, "QR_${link.code}")
+                val uri = QrBarcodeUtil.saveBitmapToGallery(this@MainActivity, qrBitmap, "QR_$code")
                 if (uri != null) {
                     Toast.makeText(this@MainActivity, "✅ Đã lưu QR vào Thư viện ảnh!", Toast.LENGTH_SHORT).show()
                 } else {
@@ -1256,7 +1265,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE); textSize = 11f; paint.isFakeBoldText = true
             layoutParams = LinearLayout.LayoutParams(0, 95, 1f).apply { setMargins(10, 0, 0, 0) }
             setOnClickListener {
-                val uri = QrBarcodeUtil.saveBitmapToGallery(this@MainActivity, barcodeBitmap, "Barcode_${link.code}")
+                val uri = QrBarcodeUtil.saveBitmapToGallery(this@MainActivity, barcodeBitmap, "Barcode_$code")
                 if (uri != null) {
                     Toast.makeText(this@MainActivity, "✅ Đã lưu Mã vạch vào Thư viện ảnh!", Toast.LENGTH_SHORT).show()
                 } else {
@@ -1269,7 +1278,7 @@ class MainActivity : Activity() {
         layout.addView(btnRow2)
 
         AlertDialog.Builder(this)
-            .setTitle("✨ LINK RÚT GỌN THÀNH CÔNG")
+            .setTitle(if (isDirect) "✨ QR URL GỐC (QUÉT VÀO NGAY)" else "✨ LINK RÚT GỌN / QR")
             .setView(layout)
             .setPositiveButton("ĐÓNG", null)
             .show()

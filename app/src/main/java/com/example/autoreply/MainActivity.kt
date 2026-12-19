@@ -1567,7 +1567,7 @@ class MainActivity : Activity() {
         val isDirect = code == "direct"
         val isLink = isLinkText(shortUrl)
 
-        val qrBitmap = QrBarcodeUtil.generateQrBitmap(shortUrl, 512)
+        val qrBitmap = QrBarcodeUtil.generateQrBitmap(this@MainActivity, shortUrl, 512)
         // Link -> chỉ QR. Số/chữ -> QR + mã vạch
         val barcodeBitmap = if (!isLink) {
             try { QrBarcodeUtil.generateBarcodeBitmap(shortUrl, 800, 260) } catch (e: Exception) { null }

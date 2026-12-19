@@ -11,161 +11,136 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.provider.MediaStore
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
-import com.google.zxing.common.BitMatrix
-import com.google.zxing.oned.Code128Writer
-import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.MultiFormatWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import java.io.OutputStream
 
 object QrBarcodeUtil {
 
-    /**
-     * Giữ lại hàm cũ để không vỡ chỗ gọi nào khác (không có logo)
-     */
-    fun generateQrBitmap(content: String, size: Int): Bitmap {
-        return generateQrBitmap(null, content, size)
+    // Kiểu gọi cũ: generateQrBitmap(url, 512)
+    fun generateQrBitmap(content: String, size: Int = 512): Bitmap {
+        return taoQrCoLogo(null, content, size)
     }
 
-    /**
-     * Tạo QR có nhét logo ở giữa (nếu context != null)
-     */
-    fun generateQrBitmap(context: Context?, content: String, size: Int = 512): Bitmap {
-        val hints = hashMapOf<EncodeHintType, Any>().apply {
-            put(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.H) // Chịu lỗi 30% cho logo giữa
-            put(EncodeHintType.CHARACTER_SET, "UTF-8")
-            put(EncodeHintType.MARGIN, 1)
-        }
+    // Kiểu gọi mới có truyền Context để nhét logo vào giữa: generateQrBitmap(this, url, 512)
+    fun generateQrBitmap(context: Context, content: String, size: Int = 512): Bitmap {
+        return taoQrCoLogo(context, content, size)
+    }
 
-        val bitMatrix: BitMatrix = QRCodeWriter().encode(
-            content,
-            BarcodeFormat.QR_CODE,
-            size,
-            size,
-            hints
+    private fun taoQrCoLogo(context: Context?, content: String, size: Int): Bitmap {
+        val hints = mapOf(
+            EncodeHintType.CHARACTER_SET to "UTF-8",
+            EncodeHintType.MARGIN to 1,
+            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.H // Chịu lỗi 30% để nhét logo giữa
         )
-
-        val pixels = IntArray(size * size)
-        for (y in 0 until size) {
-            val offset = y * size
-            for (x in 0 until size) {
-                pixels[offset + x] = if (bitMatrix[x, y]) Color.BLACK else Color.WHITE
+        val matrix = MultiFormatWriter().encode(content, BarcodeFormat.QR_CODE, size, size, hints)
+        val width = matrix.width
+        val height = matrix.height
+        val pixels = IntArray(width * height)
+        for (y in 0 until height) {
+            val offset = y * width
+            for (x in 0 until width) {
+                pixels[offset + x] = if (matrix.get(x, y)) Color.BLACK else Color.WHITE
             }
         }
+        val qrBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        qrBitmap.setPixels(pixels, 0, width, 0, 0, width, height)
 
-        var qrBitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        qrBitmap.setPixels(pixels, 0, size, 0, 0, size, size)
+        if (context == null) return qrBitmap
 
-        // Nhét logo vào giữa nếu có context
-        if (context != null) {
-            qrBitmap = addCenterLogo(context, qrBitmap, R.mipmap.logo)
-        }
-
-        return qrBitmap
-    }
-
-    /**
-     * Vẽ logo ở giữa QR kèm nền trắng bo tròn giống Cốc Cốc
-     */
-    private fun addCenterLogo(context: Context, qrBitmap: Bitmap, logoResId: Int): Bitmap {
         return try {
-            val logoRaw = BitmapFactory.decodeResource(context.resources, logoResId) ?: return qrBitmap
-            val result = qrBitmap.copy(Bitmap.Config.ARGB_8888, true)
-            val canvas = Canvas(result)
-            val qrSize = result.width.toFloat()
+            val logo = BitmapFactory.decodeResource(context.resources, R.mipmap.logo) ?: return qrBitmap
+            val ketQua = qrBitmap.copy(Bitmap.Config.ARGB_8888, true)
+            val canvas = Canvas(ketQua)
+            val canh = ketQua.width.toFloat()
 
-            // Kích thước badge trắng + logo (~22% cạnh QR)
-            val badgeSize = qrSize * 0.24f
-            val logoSize = qrSize * 0.19f
-            val centerX = qrSize / 2f
-            val centerY = qrSize / 2f
+            // Khung trắng bo góc ở giữa giống Cốc Cốc
+            val coKhung = canh * 0.24f
+            val coLogo = canh * 0.19f
+            val tamX = canh / 2f
+            val tamY = canh / 2f
 
-            // 1. Vẽ nền trắng bo tròn phía sau logo để tách các ô QR
-            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val paintNen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
                 style = Paint.Style.FILL
-                setShadowLayer(4f, 0f, 0f, 0x33000000)
             }
-            val badgeRect = RectF(
-                centerX - badgeSize / 2f,
-                centerY - badgeSize / 2f,
-                centerX + badgeSize / 2f,
-                centerY + badgeSize / 2f
+            val khung = RectF(
+                tamX - coKhung / 2f,
+                tamY - coKhung / 2f,
+                tamX + coKhung / 2f,
+                tamY + coKhung / 2f
             )
-            val radius = badgeSize * 0.22f
-            canvas.drawRoundRect(badgeRect, radius, radius, bgPaint)
+            val boGoc = coKhung * 0.22f
+            canvas.drawRoundRect(khung, boGoc, boGoc, paintNen)
 
-            // 2. Scale logo vừa khít giữa badge
-            val logoBitmap = Bitmap.createScaledBitmap(
-                logoRaw,
-                logoSize.toInt(),
-                logoSize.toInt(),
-                true
+            val logoThuNho = Bitmap.createScaledBitmap(logo, coLogo.toInt(), coLogo.toInt(), true)
+            val dich = Rect(
+                (tamX - coLogo / 2f).toInt(),
+                (tamY - coLogo / 2f).toInt(),
+                (tamX + coLogo / 2f).toInt(),
+                (tamY + coLogo / 2f).toInt()
             )
+            val paintLogo = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(logoThuNho, null, dich, paintLogo)
 
-            val destRect = Rect(
-                (centerX - logoSize / 2f).toInt(),
-                (centerY - logoSize / 2f).toInt(),
-                (centerX + logoSize / 2f).toInt(),
-                (centerY + logoSize / 2f).toInt()
-            )
-
-            val logoPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            canvas.drawBitmap(logoBitmap, null, destRect, logoPaint)
-
-            result
+            ketQua
         } catch (e: Exception) {
             qrBitmap
         }
     }
 
-    /**
-     * Tạo mã vạch Code 128
-     */
     fun generateBarcodeBitmap(content: String, width: Int = 800, height: Int = 260): Bitmap {
-        val writer = Code128Writer()
-        val bitMatrix = writer.encode(content, BarcodeFormat.CODE_128, width, height)
-        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        for (x in 0 until width) {
-            for (y in 0 until height) {
-                bmp.setPixel(x, y, if (bitMatrix[x, y]) Color.BLACK else Color.WHITE)
+        val hints = mapOf(
+            EncodeHintType.CHARACTER_SET to "UTF-8",
+            EncodeHintType.MARGIN to 2
+        )
+        val matrix = MultiFormatWriter().encode(content, BarcodeFormat.CODE_128, width, height, hints)
+        val w = matrix.width
+        val h = matrix.height
+        val pixels = IntArray(w * h)
+        for (y in 0 until h) {
+            val offset = y * w
+            for (x in 0 until w) {
+                pixels[offset + x] = if (matrix.get(x, y)) Color.BLACK else Color.WHITE
             }
         }
-        return bmp
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
+        return bitmap
     }
 
-    /**
-     * Lưu bitmap vào Thư viện ảnh (tương thích Android 10+ / API 29+)
-     */
-    fun saveBitmapToGallery(context: Context, bitmap: Bitmap, fileName: String): Uri? {
-        return try {
-            val resolver = context.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, "$fileName.png")
-                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/AutoReply")
-                    put(MediaStore.Images.Media.IS_PENDING, 1)
-                }
+    fun saveBitmapToGallery(context: Context, bitmap: Bitmap, title: String): Uri? {
+        val filename = "${title}_${System.currentTimeMillis()}.png"
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/AutoReply")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
             }
+        }
 
-            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
-            resolver.openOutputStream(uri)?.use { out: OutputStream ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+
+        try {
+            val outStream: OutputStream? = resolver.openOutputStream(uri)
+            if (outStream != null) {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, outStream)
+                outStream.close()
             }
-
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 values.clear()
                 values.put(MediaStore.Images.Media.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
             }
-            uri
+            return uri
         } catch (e: Exception) {
-            e.printStackTrace()
-            null
+            resolver.delete(uri, null, null)
+            return null
         }
     }
 }
